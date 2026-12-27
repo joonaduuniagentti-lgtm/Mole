@@ -2,8 +2,8 @@
 const screenArea=document.querySelector('main'), canvas=document.querySelector('canvas'),nav=document.querySelector('nav');
 let c=canvas.getContext('2d',{alpha:false});
 const $=s=>document.getElementById(s);
-const field=new Image(),room=new Image();
-field.src='01.webp';room.src='02.webp';
+const field=new Image(),room=new Image(),horizonArt=new Image();
+field.src='01.webp';room.src='02.webp';horizonArt.src='07.webp';
 const track=new Audio('03.mp3');
 track.loop=true;track.volume=.24;
 let ac,noise,mute=false,ready=false,quiet=0;
@@ -159,7 +159,6 @@ function hill(){
   for(let i=0;i<209;i++){
     const a=i*2.3999,h=R()*1.08,r=1.48-h*.77+R()*.044,w=.062+R()*.096;
     let x=r*cos(a),z=r*sin(a);
-    if((x*sn+z*cs)<-.37)continue;
     ball(x,h,z,w,w*.84,w,palette[floor(R()*5)],6)
   }
   for(let i=0;i<42;i++){

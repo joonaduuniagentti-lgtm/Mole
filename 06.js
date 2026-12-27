@@ -1,28 +1,70 @@
 'use strict';
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
 const R=rand(2216),leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
+const ferns=[];
 function populate(){
-  for(let i=0;i<13;i++){
-    const a=TAU*i/13,r=12+R()*3;
-    trees.push({x:sin(a)*r,z:cos(a)*r,r:.26+R()*.33,h:4.7+R()*4.6})
+  const ring=[
+    [-7.55,-4.65,1.93,34],[8.6,4.7,1.75,31],[1.9,10.7,2.13,39],
+    [-10.2,2.9,1.61,30],[9.1,-8.7,1.96,36],[-6.5,12,1.29,28],
+    [-15,-1,1.3,25],[-14,-10,1.41,33],[-10.3,-16,1.14,31],
+    [13.7,-14,1.48,30],[16,-4,1.21,29],[17,5,1.53,34],
+    [12,14,1.49,32],[5.3,17,1.22,27],[-13.8,12.1,1.61,32]
+  ];
+  for(const [x,z,r,h] of ring){
+    const a=atan2(-x,-z),seed=R()*57;
+    trees.push({x,z,r,h,seed});
+    for(let i=0;i<5;i++){
+      const b=a-.65+.6*R(),d=r*1.41+R()*.7;
+      shrooms.push({x:x+d*sin(b),z:z+d*cos(b),h:i===0?.85:.22+R()*.42})
+    }
+    for(let i=0;i<6;i++){
+      const b=a+.34+i*.91,d=r*1.26+R()*.62;
+      ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+R()*.62})
+    }
   }
-  for(const [x,z] of [[-6,-4],[7,4],[1,8.6],[-9,2.4],[8.3,-8.6]]){
-    trees.push({x,z,r:.68,h:8.1});
-    for(let i=0;i<4;i++)shrooms.push({x:x-.85+R()*1.45,z:z+.7+R()*.5,h:.34+R()*.62})
-  }
+  const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
     const a=R()*TAU,r=3.3+R()*10,x=sin(a)*r,z=cos(a)*r;
-    if(abs(x)<2.1&&z>0&&z<7)continue;
+    if(!clear(x,z)||abs(x)<1.9&&z>0&&z<7||hypot(x-pot.x,z-pot.z)<1.1||hypot(x-fruit.x,z-fruit.z)<1.35)continue;
     plants.push({x,z,h:.38+R()*.72,col:colors[i%6],n:3+floor(R()*3),a})
   }
   for(let i=0;i<200;i++){
     let a=R()*TAU,r=1.5+R()*11;
+    if(hypot(sin(a)*r,cos(a)*r-1.55)<.75)continue;
     shrubs.push({x:sin(a)*r,z:cos(a)*r,h:.08+R()*.29,a})
   }
   for(let i=0;i<63;i++){
     let a=R()*TAU,r=1.7+R()*11;
     rocks.push({x:sin(a)*r,z:cos(a)*r,h:.025+R()*.091})
   }
+  groundLight()
+}
+function groundLight(){
+  lightMap=new Uint8Array(512*512);
+  const R=rand(453);
+  function dab(x,z,r,w,strength){
+    const u=x*12+256,v=z*12+256;
+    r*=12;w*=12;
+    for(let j=max(0,floor(v-w));j<min(512,v+w);j++){
+      for(let i=max(0,floor(u-r));i<min(512,u+r);i++){
+        const d=((i-u)/r)**2+((j-v)/w)**2;
+        if(d>1)continue;
+        let k=i+j*512;
+        lightMap[k]=clip(lightMap[k]+strength*(1-d)**2,0,162)
+      }
+    }
+  }
+  for(const {x,z,r} of trees){
+    dab(x,z,r*3.1,r*2.7,78);
+    dab(x,z,r*1.88,r*1.91,111);
+    for(let j=0;j<175;j++){
+      const angle=R()*TAU,d=r*(1.15+R()*2.2);
+      dab(x+d*sin(angle)-.74,z+d*cos(angle)+.19,.25+R()*.92,.28+R()*.81,R()<.37?-52:47)
+    }
+  }
+  for(let o of [...plants,...shrooms,...ferns])dab(o.x,o.z,o.h*.71,o.h*.61,72);
+  for(let o of shrubs)dab(o.x,o.z,o.h*1.07,o.h*.85,72);
+  dab(home.x,home.z,2.23,2.09,143)
 }
 function leaf(x,y,z,a,h,w,col){
   const u=sin(a),v=cos(a),dx=u*h*.62,dz=v*h*.62;
@@ -68,23 +110,86 @@ function flowers(x,z,h,col,n,a,stage=1){
   }
 }
 function tree(o){
-  let {x,z,r,h}=o;
-  const p=project(x,1,z);if(p[2]>1/dist&&abs(p[0]-W/2)<F*(r*1.6+.64)*p[2])return;
+  const {x,z,r,h,seed}=o;
+  const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
+  if(along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  if(along<dist+.17&&abs(side)<r*1.22+.58)return;
   place(x,0,z);
-  lathe(0,0,0,[[0,r*1.74],[.45,r*1.1],[2.65,r],[h,r*.46]],0x684032,18,(j,a)=>[0x4e2c29,0x704132,0x583128,0x7d5140][floor(a*9)%4]);
-  for(let i=0;i<6;i++){
-    let a=i*1.047;
-    tube([0,.44,0],[r*2.7*cos(a),.018,r*2.7*sin(a)],r*.45,.042,0x56362b)
-  }
-  if(h>7){
-    for(let i=0;i<5;i++){
-      const a=i*2.4;
-      ball(1.47*cos(a),h*.79+sin(i)*.56,1.47*sin(a),2.3,2.27,2.4,[0x3e613a,0x3f653d,0x527943,0x315534,0x566d33][i],8)
+  const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
+  const mist=clip((along-11)*.014,0,.24);
+  let prev;
+  for(let [y,size] of [[-.08,1.31],[.39,1.18],[1.24,1.042],[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[h*.66,.58],[h,.056]]){
+    const row=[],offset=sin(seed+y*.51)*.12+y*.038*cos(seed);
+    for(let i=0;i<=n;i++){
+      const a=i*TAU/n,wave=sin(a*7+seed+y*.18),swell=(.041+.071*max(0,1-y))*wave+.033*sin(3*a+seed);
+      const R=r*(size+swell);
+      let p=woodPoint(offset+sin(a)*R,y,cos(a)*R,seed*29+i/n*256*repeats+14*wave,seed*83-99*y+12*sin(a*3));
+      row.push(p);
+      if(!prev||!i)continue;
+      let k=.89+.12*sin(a+.45)+.035*wave;
+      woodFace(prev[i-1],prev[i],p,k,mist);
+      woodFace(prev[i-1],p,row[i-1],k,mist)
     }
-  }else{
+    prev=row
+  }
+  if(along<18){
     for(let i=0;i<7;i++){
-      let v=h*(.39+i*.091),r=h*(.35-.038*i);
-      lathe(0,v,0,[[0,0],[.03,r],[.3,r*.73],[h*.25,0]],0x294a3a+i*0x010302,12);
+      let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
+      let last;
+      const count=far?5:10;
+      for(let j=0;j<=count;j++){
+        const s=j/count,off=.18*sin(s*8+i),step=mix(.77*r,length,s);
+        const x=step*dx+off*dz,z=step*dz-off*dx,b=r*(.31-.263*s);
+        const high=.78*(1-s)**3+.16*(1-s)+.052*sin(s*13+i);
+        const row=[];
+        for(let l=0;l<=6;l++){
+          const ang=l*PI/6,d=cos(ang)*b;
+          const p=woodPoint(x+d*dz,high+sin(ang)*b*.85-.06,z-d*dx,l*33+seed*3,step*109+i*71);
+          row.push(p);
+          if(l&&j){
+            let k=.76+.21*sin(ang);
+            woodFace(last[l-1],last[l],p,k,mist);woodFace(last[l-1],p,row[l-1],k,mist)
+          }
+        }
+        last=row
+      }
+    }
+  }
+  if(along>10){
+    for(let i=0;i<5;i++){
+      let a=i*2.4+seed,dx=sin(a),dz=cos(a),y=h*(.36+i*.104);
+      tube([0,y,0],[4*dx,y+3,4*dz],r*.47,.18,0x52342a);
+      ball(3.82*dx,y+4.4,3.82*dz,4.3,3.42,4.3,[0x34543a,0x3f653d,0x527943,0x315534,0x566d33][i],10)
+    }
+  }
+  place()
+}
+function fern(o){
+  let {x,z,h,a}=o;
+  const p=project(x,0,z);
+  if(p[2]>.61||p[2]>1/dist&&abs(p[0]-W*.5)<F*p[2]*.94)return;
+  place(x,0,z,a,h);
+  const near=F*p[2]*h>65;
+  for(let k=0;k<5;k++){
+    const b=k*2.4,dx=sin(b),dz=cos(b),w=.45+.45*abs(sin(k*2.1)),height=1.48-.64*w;
+    let last=[0,0,0],n=near?10:7;
+    const hue=[0x86a654,0x699451,0x779954,0x498052,0x5d954e][k];
+    for(let i=1;i<=n;i++){
+      const s=i/n,x=dx*w*s*s,z=dz*w*s*s,y=height*(s*1.73-.78*s*s);
+      const pt=[x,y,z];
+      tube(last,pt,.017,.013,0xb6b969,3);
+      if(i>1)for(let side of [-1,1]){
+        const v=side*(.161-.095*s),u=(.05+s*.06);
+        const mid=vertex(x,y,z),tip=vertex(x+v*dz+u*dx,y+.086,z-v*dx+u*dz);
+        const light=tint(hue,1+.059*side+.12*s);
+        let first;
+        for(let sign of [-1,1]){
+          const m=vertex(x+.62*v*dz+(.51*u+.047*sign)*dx,y+.04+.034*sign,z-.62*v*dx+(.51*u+.047*sign)*dz);
+          const q=vertex(x+.91*v*dz+(.91*u+.031*sign)*dx,y+.074+.024*sign,z-.91*v*dx+(.91*u+.031*sign)*dz);
+          tri(mid,m,q,light);tri(mid,q,tip,light)
+        }
+      }
+      last=pt
     }
   }
   place()
@@ -95,11 +200,10 @@ function visible(p,r,h){
 }
 function drawField(){
   landscape();edge=2;place();
-  shade(you.x,you.z,.545,.43,.29);shade(mate.x,mate.z,.58,.47);shade(home.x,home.z,1.73,1.54);
-  for(let o of trees)if(visible(o,3,10))shade(o.x,o.z,o.r*3,o.r*2.4,.15);
-  for(let o of plants)if(visible(o,.63,o.h))shade(o.x,o.z,o.h*.41,o.h*.32,.113);
+  shade(you.x,you.z,.545,.43,.29);shade(mate.x,mate.z,.58,.47);
   hill();place();edge=2;
-  for(let o of trees)if(visible(o,3,10))tree(o);
+  for(let o of trees)tree(o);
+  for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);
   for(let {x,z,h} of shrooms){
     if(!visible({x,z},.5,h))continue;
     lathe(x,0,z,[[0,h*.14],[h*.54,h*.083],[h*.75,h*.131]],0xffe6c6,9);
@@ -500,7 +604,7 @@ function loop(now){
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
   draw();requestAnimationFrame(loop)
 }
-Promise.all([field.decode(),room.decode()]).then(()=>{
+Promise.all([field.decode(),room.decode(),horizonArt.decode()]).then(()=>{
   prepare();resolution();populate();ready=true;viewpoint(you);
   $('loader').remove();requestAnimationFrame(loop)
 }).catch(()=>{

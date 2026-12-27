@@ -10,7 +10,7 @@ function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
 let fidelity=1,W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
-let ground,sky,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
+let ground,sky,bark,lightMap,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
 }
@@ -45,7 +45,8 @@ function samplePhoto(img,x,y,w,h,dw,dh){
   return new Uint32Array(ctx.getImageData(0,0,dw,dh).data.buffer)
 }
 function prepare(){
-  sky=samplePhoto(field,0,0,2060,498,2048,512);
+  sky=samplePhoto(horizonArt,0,0,2116,743,2048,512);
+  bark=samplePhoto(field,3,7,192,303,256,512);
   const a=samplePhoto(field,848,515,333,102,256,128);
   const b=samplePhoto(field,1307,516,351,92,256,128);
   ground=new Uint32Array(512*512);
@@ -60,26 +61,32 @@ function prepare(){
 function landscape(){
   depth.fill(0);mesh.fill(0);
   const horizon=cy-F*sp/cp;
-  const low=min(H,max(0,ceil(horizon+F*.127)));
-  const start=floor((-yaw*4096/PI)+1024)-floor(W*575/F),stride=1150/F;
+  const low=clip(ceil(horizon+F*camY/(21*cp*cp)),0,H);
+  const start=1024-yaw*2048/PI;
+  const uMap=new Int32Array(W);
+  for(let x=0;x<W;x++){
+    let u=floor(start+Math.atan((x-W*.5)*cp/F)*2048/PI)&4095;
+    uMap[x]=u>=2048?4095-u:u
+  }
   for(let y=0;y<low;y++){
-    let v=clip(floor(510-(low-y)*495/max(H*.54,low)),0,511)*2048;
-    for(let x=0,i=y*W;x<W;x++,i++){
-      let u=floor(start+x*stride)&4095;
-      pixels[i]=sky[v+(u>=2048?4095-u:u)]
-    }
+    let v=clip(floor(389+(y-horizon)*cp*cp*652/F),0,511)*2048;
+    for(let x=0,i=y*W;x<W;x++,i++)pixels[i]=sky[v+uMap[x]]
   }
   for(let y=0;y<H;y++){
     const b=(cy-y)/F;
     if(sp-b*cp<=0)continue;
     const d=camY/(sp-b*cp),q=1/d,forward=(cp+b*sp)*d;
-    if(d>42&&y<low)continue;
+    if(d>39&&y<low)continue;
     const incX=cs*d/F,incZ=-sn*d/F;
     let x=camX-forward*sn-W*.5*incX,z=camZ-forward*cs-W*.5*incZ;
-    const fog=clip((d-9)/20)*.4,fade=clip((low-y)/(F*.052));
+    const fog=clip((d-9)/20)*.39,fade=y<low?clip((d-22)/15):0;
     for(let u=0,i=y*W;u<W;u++,i++,x+=incX,z+=incZ){
       const offset=(floor(x*50)&511)+((floor(z*48)&511)<<9);
       let col=ground[offset];
+      if(abs(x)<21&&abs(z)<21){
+        const shade=lightMap[(256+floor(x*12))+((256+floor(z*12))<<9)];
+        if(shade)col=blend(col,0xff382e0d,shade/255)
+      }
       if(fog)col=blend(col,0xffbbd0d5,fog);
       if(fade)col=blend(col,pixels[i],fade);
       pixels[i]=col;depth[i]=q-.00025
@@ -173,5 +180,38 @@ function inkEdges(){
     if(mesh[i]===2){let v=pixels[i],n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;let f=clip((.125-depth[i])*5.8,0,.47);pixels[i]=blend(blend(v,0xffccb9a7,f),n>0?0xffefe8cf:0xff20201b,abs(n));continue}if(mesh[i]!==1)continue;
     const q=depth[i],e=q*q*.075;
     if(q-depth[i-1]>e||q-depth[i+1]>e||q-depth[i-W]>e||q-depth[i+W]>e)pixels[i]=0xff19131c
+  }
+}
+
+// Perspective-correct paint coordinates are carried as u/z and v/z.
+function woodPoint(x,y,z,u,v){
+  const p=vertex(x,y,z);
+  p.push(u*p[2],v*p[2]);return p
+}
+function woodFace(a,b,d,k,fog){
+  if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8)return;
+  if(a[1]>b[1])[a,b]=[b,a];
+  if(b[1]>d[1])[b,d]=[d,b];
+  if(a[1]>b[1])[a,b]=[b,a];
+  const top=max(0,ceil(a[1])),bot=min(H,ceil(d[1]));
+  if(top>=bot||min(a[0],b[0],d[0])>=W||max(a[0],b[0],d[0])<0)return;
+  const dh=1/(d[1]-a[1]);
+  const glaze=k<1?0xff170e17:0xff7aabd8,opacity=abs(1-k);
+  for(let y=top;y<bot;y++){
+    const m=y<b[1]?a:b,n=y<b[1]?b:d;
+    const t=(y-m[1])/(n[1]-m[1]),s=(y-a[1])*dh;
+    const l=mix(a[0],d[0],s),r=mix(m[0],n[0],t);
+    const left=max(0,ceil(min(l,r))),right=min(W,ceil(max(l,r)));
+    if(left>=right)continue;
+    const inv=1/(r-l);
+    let q=mix(a[2],d[2],s),u=mix(a[3],d[3],s),v=mix(a[4],d[4],s);
+    const dq=(mix(m[2],n[2],t)-q)*inv,du=(mix(m[3],n[3],t)-u)*inv,dv=(mix(m[4],n[4],t)-v)*inv;
+    q+=(left-l)*dq;u+=(left-l)*du;v+=(left-l)*dv;
+    for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
+      if(q<=depth[i])continue;
+      let x=floor(u/q)&511,j=floor(v/q)&1023;
+      let col=blend(bark[(x<256?x:511-x)+((j<512?j:1023-j)<<8)],glaze,opacity);
+      pixels[i]=fog?blend(col,0xffb7b9a2,fog):col;depth[i]=q;mesh[i]=2
+    }
   }
 }
