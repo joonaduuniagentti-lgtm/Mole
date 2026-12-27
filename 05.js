@@ -56,12 +56,17 @@ const velvet=0x1c191e,coal=0x151219,blush=0xcf7973,chest=0x625e68;
 const ease=u=>{u=clip(u);return u*u*(3-2*u)};
 const pulse=(v,a,b,c,d)=>ease((v-a)/(b-a))*ease((d-v)/(d-c));
 const motion={idle:0,gx:0,gy:-.15,turn:0,nod:0,air:0,land:2,run:0,phase:0,interest:0,tilt:0,rest:0,grin:0,
-              scratch:0,sniff:0,stretch:0,blink:0,when:2.22,now:0,seed:rand(48453)};
+              scratch:0,sniff:0,stretch:0,blink:0,when:2.22,now:0,last:'',after:0,seed:rand(48453)};
 function perform(dt,distance){
   const m=motion,active=act||down||you.y>.01||moving||buried>.02;
   const follow=(key,target,rate)=>{m[key]=mix(m[key],target,1-Math.exp(-dt*rate))};
   m.idle=active?0:m.idle+dt;
   m.now+=dt;
+  // Let the expression outlast the action, even after the hands are free.
+  if(active)m.after=0;
+  else if(m.last==='eat'||m.last==='pour'||m.last==='fly')m.after=m.last==='eat'?1.24:.96;
+  m.last=act;
+  m.after=max(0,m.after-dt);
   if(m.now>m.when+.19){
     m.when=m.now+(m.seed()<.13?.12:2.1+3.4*m.seed())
   }
@@ -81,7 +86,7 @@ function perform(dt,distance){
   const stretch=pulse(s,18.64,19.65,20.56,21.52)+pulse(s,51.3,52.07,53.35,54.1);
   const peek=pulse(s,24.51,24.94,26.1,26.68)-pulse(s,30.23,30.52,32.15,32.62);
   follow('scratch',rub*still,14);follow('sniff',smell*still,13);follow('stretch',stretch*still,12);
-  follow('grin',smile*still,14);follow('rest',(search+peek)*still,10);
+  follow('grin',max(smile*still,.89*pulse(m.after,0,.32,.71,.95)),14);follow('rest',(search+peek)*still,10);
   const sa=sin(you.a),ca=cos(you.a);
   let focus=null,weight=0,height=0;
   function notice(p,y,amount){
@@ -108,7 +113,9 @@ function perform(dt,distance){
     interest=k
   }
   if(carry){x=0;y=-.85}
-  if(act==='hi'){x=0;y=.12}
+  if(act==='eat'){x=0;y=mix(-.85,.61,ease((elapsed-.19)/.36))}
+  if(m.after)y=mix(y,.49,ease(m.after/.62))
+  if(act==='hi'){x=0;y=.37}
   if(act==='pour'||act==='pick'){x=.06;y=-.96}
   if(act==='sleep'){x=0;y=-.36}
   if(!active&&!carry){
@@ -135,8 +142,8 @@ function acting(){
   const jiggle=sin(16*t)*laugh;
   const snuffle=m.sniff*sin(15*t);
   const breath=sin(t*2.83)+.18*sin(t*5.45);
-  const blink=max(m.blink,nap,ease((bite-.68)*4),ease((m.stretch-.66)*4),laugh**2*.98,m.sniff*.84);
-  const bend=.061*walk+.087*walk*run+.428*pick+.094*give-.084*bite-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
+  const blink=max(m.blink,nap,ease((bite-.68)*4),ease((m.stretch-.66)*4),ease((laugh-.57)/.31),m.sniff*.84);
+  const bend=.061*walk+.087*walk*run+.428*pick+.094*give-.084*bite-.047*m.grin-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
   const bow=bend+.098*land+.182*buried;
   const roll=.044*swing+.013*breath-.065*wave+.058*give+.078*m.scratch-.057*m.sniff;
   const lift=.009*breath-.058*land+.024*jiggle+.029*air+.054*m.stretch-.034*pick+
@@ -145,7 +152,7 @@ function acting(){
   const glance=clip(watch+.25*m.interest);
   const joy=clip(laugh+.5*wave+.38*air+.55*at('eat',.46,.63,.74,.89));
   const wow=clip(at('fly',.13,.37,1.19,1.68)+m.stretch+.58*m.scratch+.63*abs(m.rest));
-  const nod=m.nod+.021*jiggle+.04*snuffle-.055*glance-.102*m.stretch+.076*nap+.025*step;
+  const nod=m.nod+.021*jiggle+.04*snuffle-.055*glance-.102*m.stretch-.056*m.grin+.076*nap+.025*step;
   const tilt=m.tilt-.085*wave+.077*watch-.042*swing;
   const toss=.045*step+.048*jiggle-.094*air+.046*breath;
   const twist=-.079*step+.112*m.rest;
@@ -190,8 +197,8 @@ function model(){
       const theta=.57*a.pour,h=y-1.01,d=z-.71;
       y=1.01+h*cos(theta)-d*sin(theta);z=.71+d*cos(theta)+h*sin(theta)
     }else if(region){
-      if(region===3||region===5){const u=x*cf+z*sf;z=z*cf-x*sf;x=u}
-      const w=region===1?0:region===2||region===5?ease((y-.69)/.302):1;
+      if(region===3){const u=x*cf+z*sf;z=z*cf-x*sf;x=u}
+      const w=region===1?0:region===2?ease((y-.69)/.302):1;
       if(w){
         const h=y-.977,Y=h*ch-z*nh,D=h*nh+z*ch;
         const u=x*ry+D*sy;
@@ -297,7 +304,7 @@ function coat(a,bias){
 }
 function features(a){
   const m=motion;
-  const blink=a.blink,open=1-blink;
+  const blink=ease((a.blink-.24)/.54),open=1-blink;
   const widen=1+.095*a.wow;
   for(let side of [-1,1]){
     const x=side*.103;
@@ -311,7 +318,7 @@ function features(a){
       let r=widthAt(h),d=sqrt(max(.01,r*r-X*X))+.009+.014*(1-u*u-v*v);
       return vertex(X,h,d+offset)
     };
-    if(open>.23){
+    if(open>.59){
       const center=eyePoint(0,0,0);
       let prev,inner;
       for(let j=0;j<=26;j++){
@@ -405,9 +412,13 @@ function curveArm(first,mid,end){
   }
   ball(...end,.105,.106,.107,velvet,10)
 }
-function palm(hand,side,up,reach,spread,turn){
+function palm(hand,side,up,reach,spread,turn,twist){
   const dx=cos(turn),dy=sin(turn),f=cos(up),g=sin(up);
-  const local=(x,y,z)=>[hand[0]+x*dx-y*f*dy,hand[1]+x*dy+y*f*dx,hand[2]+z+y*g];
+  const c=cos(twist),s=sin(twist);
+  const local=(x,y,z)=>{
+    const u=x*c+z*s,v=x*(-s)+z*c;
+    return [hand[0]+u*dx-y*f*dy,hand[1]+u*dy+y*f*dx,hand[2]+v+y*g]
+  };
   ball(...hand,.134,.134,.121,blush,16);
   for(let i=-1;i<=1;i++){
     const X=i*(.077+.058*spread),len=.16+.073*spread-.023*abs(i)-.019*reach;
@@ -431,12 +442,14 @@ function arms(a){
     const wave=side<0?a.wave:0,invite=side>0?a.watch:0;
     const scratch=side>0?m.scratch:0;
     const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.step;
-    let h=[side*(.503+.014*a.breath+.036*a.walk),.51+.068*abs(a.step)+.025*a.jiggle,.114-.352*swing];
-    let b=[side*.493,.688,-swing*.222];
-    let up=PI,roll=.18*side,open=.06,grip=0;
+    const back=max(swing,0),front=max(-swing,0);
+    let h=[side*(.503+.014*a.breath+.036*a.walk),.51+.271*back+.184*front+.025*a.jiggle,.114-.48*swing-.066*back];
+    let b=[side*.493,.688+.075*back,-swing*.259];
+    let up=PI+.53*swing,roll=.18*side,open=.06+.44*a.walk,grip=0;
+    let twist=side*(.49+.54*a.walk);
     const lead=(k,end,elbow,angle,twist,fan,curl=0)=>{
       h=h.map((x,i)=>mix(x,end[i],k));b=b.map((x,i)=>mix(x,elbow[i],k));
-      up=mix(up,angle,k);roll=mix(roll,twist,k);
+      twist*=1-k;up=mix(up,angle,k);roll=mix(roll,twist,k);
       open=mix(open,fan,k);grip=mix(grip,curl,k)
     };
     if(lift){
@@ -447,20 +460,20 @@ function arms(a){
     if(invite)lead(invite,[.304,1.017,.614],[.573,.705,.422],1.29,-.47,.65);
     if(scratch)lead(scratch,[.379,1.34+.048*sin(t*21),.029],[.792,.91,.118],.063,.64,.19);
     if(m.sniff)lead(m.sniff,[side*.445,.556,-.073],[side*.54,.738,-.077],2.96,side*.18,.24);
-    if(a.laugh&&!wave)lead(a.laugh,[side*.265,.726+.047*a.jiggle,.425],[side*.59,.535,.237],.66,side*.58,.19,.56);
+    if(a.laugh&&!a.wave)lead(a.laugh,[side*.265,.726+.047*a.jiggle,.425],[side*.59,.535,.237],.66,side*.58,.19,.56);
     if(reach){
       const ext=a.pick*.134+a.give*.21;
       let hold=carry?1:0;
       if(act==='pick')hold=ease(elapsed/.29);
       if(act==='give')hold=1-ease((elapsed-.56)/.55);
-      if(act==='eat')hold=1-ease((elapsed-.45)/.42);
+      if(act==='eat')hold=1-ease((elapsed-.392)/.33);
       lead(hold,[side*.166,.772-.212*a.pick+.179*a.bite+.064*a.give,.624+ext-.11*a.bite],
         [side*.575,.542-.06*a.pick+.23*a.bite,.307+ext],.19,.47*side,.06,1);
       if(act==='pour')lead(1,[side*.19,side===1?1.03+.086*a.pour:.74,.68+.085*a.pour],
         [side*.56,.662,.34],.38,.58*side,.04,.97)
     }
     curveArm([side*.32,.829,.013],b,h);
-    palm(h,side,up,grip,open,roll)
+    palm(h,side,up,grip,open,roll,twist)
   }
 }
 
