@@ -55,7 +55,15 @@ function berry(x,y,z,s){
 function model(){
   const stride=sin(travel*5.2)*move,bob=abs(stride)*.075,sway=sin(t*3)*.008;
   const air=you.y>.03, wave=act==='hi'||act==='fly',wa=wave?sin(PI*clip(elapsed/1.48)):0;
-  const shut=t%4.5<.12||act==='sleep';
+  const grab=act==='pick'?sin(PI*clip(elapsed/.77))**2:0;
+  const bite=act==='eat'?sin(PI*clip(elapsed/.81)):0;
+  const offer=act==='give'?sin(PI*clip(elapsed/.84)):0;
+  const pour=act==='pour'?clip(elapsed*3)*clip((2.4-elapsed)*3):0;
+  const rhythm=sin(t*1.6);
+  const shut=(t+1.9)%4.5<.118||act==='sleep'||bite>.84;
+  const glance=inside?0:clip((5.5-length2(you,butterfly))/3)*(1-move)*(carry||act&&act!=='fly'?0:1);
+  const gazeX=clip((butterfly.x-you.x)*cos(you.a)-(butterfly.z-you.z)*sin(you.a),-1,1);
+  const gazeY=clip((butterfly.y-1.21)*1.44,-1,1);
   place(you.x,you.y+bob+sway-buried*1.94,you.z,you.a);
   edge=1;
   if(buried>.97)return;
@@ -66,6 +74,8 @@ function model(){
     ball(.17*side,y-.013,z+.10,.126,.069,.118,skin,10);
     for(let i=-1;i<=1;i++)ball(.17*side+.068*i,y-.019,z+.192-abs(i)*.02,.045,.049,.051,skin,7)
   }
+  pose(.088*move+.49*grab+.09*offer-.074*bite-.047*glance+.013*rhythm,
+       .042*stride+.017*rhythm-.037*wa);
   const rings=[[.101,0],[.128,.195],[.203,.325],[.324,.421],[.476,.473],[.63,.465],[.79,.415],[.94,.37],[1.08,.365],[1.23,.374],[1.36,.355],[1.465,.309],[1.55,.238],[1.603,.147],[1.629,.065],[1.635,0]];
   lathe(0,0,0,rings,black,32,null,.22);
   const bib=[[.18,.278,0],[.211,.342,.45],[.275,.396,.675],[.348,.444,.75],[.49,.482,.76],[.635,.472,.727],[.79,.421,.638],[.94,.377,.53],[1.025,.375,.48],[1.09,.372,.378],[1.114,.378,.21],[1.119,.378,0]];
@@ -84,8 +94,8 @@ function model(){
     if(shut)stroke([[x-.05,1.233,.372],[x,1.247,.389],[x+.05,1.233,.372]],.012,white);
     else{
       ball(x,1.244,.363,.061,.123,.039,white,16);
-      const look=act==='fly'?1:-1;
-      ball(x-side*.009+sin(t*.97)*.012,1.243+look*.047,.40,.028,.052,.014,0x16131a,12);
+      const look=mix(carry||grab||pour?-.99:-.53+.24*rhythm,gazeY,glance);
+      ball(x-side*.008+mix(sin(t*.97)*.012,.025*gazeX,glance),1.243+look*.049,.40,.028,.052,.014,0x16131a,12);
     }
     for(let i=0;i<2;i++){
       stroke([[side*.035,1.077,.395],[side*(.167-.033*i),1.032-i*.023,.430],[side*(.301-.069*i),.982-i*.072,.465]],.007,dark)
@@ -98,12 +108,16 @@ function model(){
   if(wave)ball(0,.962,.395,.053,.041,.016,0x521e23,10);
   for(let i=-1;i<=1;i++)stroke([[.042*i,1.61,0],[.062*i-.009,1.74,0],[.129*i-.023+.02*stride,1.857-.035*abs(i),-.02]],.0095,black);
   for(let side of [-1,1]){
-    const reach=carry||act==='pour'||act==='give';
+    const reach=carry||act==='pour'||act==='give'||act==='pick'||act==='eat';
     let lift=air?.8:side===-1?wa:0;
     let a=[side*.328,.815,0],b=[side*(.475+.1*lift),.679+.4*lift,-.164*side*stride];
     let h=[side*(.50+.162*lift),.532+.087*abs(stride)+.754*lift,.109-.345*side*stride];
+    if(wa&&side<0)h[0]+=.146*sin(elapsed*15)*wa;
     if(reach){
-      b=[side*.43,.69,.32];h=[side*.155,act==='pour'&&side===1?1.01:.74,.601]
+      const ext=grab*.15+offer*.21;
+      b=[side*.417,.69-.08*grab+.17*bite,.32+ext*.6];
+      h=[side*.17,.74-.17*grab+.171*bite+.063*offer,.601+ext];
+      if(act==='pour')h=[side*.19,side===1?1.03+.086*pour:.74,.68+.085*pour]
     }
     tube(a,b,.116,.11,black,10);ball(...b,.108,.107,.11,black,8);tube(b,h,.109,.086,black,10);
     ball(...h,.141,.132,.122,skin,12);
@@ -114,8 +128,12 @@ function model(){
     }
     ball(h[0]-side*.108,h[1]+.031,h[2]+.052,.07,.08,.063,skin,8)
   }
-  if(carry&&act!=='pour')berry(0,.89,.655,1.15);
-  if(act==='pour')can(0,.74,.695,.76);
+  if(carry&&act!=='pour')berry(0,.89-.17*grab+.12*bite+.063*offer,.655+grab*.15+offer*.21-.055*bite,1.15);
+  pose();
+  if(act==='pour'){
+    pose(.57*pour,0,1.01,.71,true);
+    can(0,.74+.086*pour,.695,.76);pose()
+  }
 }
 function companion(){
   place(mate.x,mate.y,mate.z,mate.a,.98);edge=1;
@@ -124,10 +142,17 @@ function companion(){
   lathe(0,0,0,[[.07,0],[.1,.24],[.24,.47],[.46,.51],[.73,.442],[1.16,.395],[1.42,.395],[1.605,.273],[1.682,0]],n,21);
   ball(0,.645,.24,.31,.507,.249,face,14);
   ball(0,1.146,.23,.331,.325,.28,face,15);
-  lathe(0,0,0,[[1.31,.453],[1.44,.423],[1.58,.346],[1.68,.22],[1.725,0]],n,22);
-  for(let i=-6;i<=6;i++){
-    const u=i*.36;
-    tube([sin(u)*.46,1.319,cos(u)*.46],[sin(u)*.379,1.53,cos(u)*.379],.008,.005,0x39271e)
+  const spines=[0x67504b,0x806860,0x705952,0x90766a];
+  for(let j=0;j<5;j++){
+    const y=[.59,.879,1.135,1.383,1.52][j],r=[.42,.395,.384,.367,.26][j];
+    const spread=[1.91,2.13,2.29,PI,PI][j],n=j===4?15:23;
+    for(let i=0;i<n;i++){
+      const a=PI+spread*(2*(i+.33*(j%2))/n-1),dx=sin(a),dz=cos(a);
+      const s=r+.079+.026*cos(i*21+j),len=.161+.064*sin(i*32+j);
+      const front=dz>.62;
+      const tip=[s*dx,y+(front?.026:len),s*dz-(front?0:.096)];
+      tube([r*.79*dx,y-.016,r*.79*dz],tip,.104,.014,spines[(i+j*3)%4],5)
+    }
   }
   for(let side of [-1,1]){
     ball(side*.083,1.209,.495,.026,.045,.019,dark,7);
@@ -152,18 +177,47 @@ function can(x,y,z,s){
   tube([x,y+.47*s,z+.62*s],[x,y+.547*s,z+.694*s],.05*s,.168*s,blue);
   tube([x,y+.548*s,z+.694*s],[x,y+.562*s,z+.713*s],.165*s,.017*s,0x7b98ba)
 }
+const loam=new Uint32Array(256*512);
+function paintSoil(){
+  const R=rand(63);
+  for(let y=0;y<512;y++)for(let x=0;x<256;x++){
+    let shade=.47+.12*sin(y*.13+x*.067)+.069*sin(x*.11-y*.21)+.26*(R()-.5)+.095*cos(x*.3+y*.46);
+    loam[x+y*256]=blend(color(0x653724),color(0xcb9059),shade)
+  }
+  for(let i=0;i<1270;i++){
+    const u=floor(R()*256),v=floor(R()*512),r=1.3+R()**3*6.2,s=r*(.66+R()*.38);
+    const hue=[0xe9bd81,0xd19361,0x6f3a24,0xbe8250,0x8c4e30,0xf0cd91][i%6];
+    for(let y=max(0,floor(v-s-1));y<min(512,v+s+2);y++)for(let x=max(0,floor(u-r));x<min(256,u+r+1);x++){
+      const d=((x-u)/r)**2+((y-v)/s)**2;
+      if(d<1.17){
+        const k=x+y*256;
+        loam[k]=blend(loam[k],tint(hue,1.05-.19*(y-v)/s+.16*(R()-.5)),clip((1.17-d)*3)*.84)
+      }
+    }
+  }
+}
 function hill(){
   edge=2;place(home.x,0,home.z);
-  lathe(0,0,0,[[0,1.54],[.22,1.26],[.73,.95],[1.05,.65],[1.08,.479],[.83,.444],[.822,0]],0xa66940,36,(j,a,col)=>j>4?0x301b18:col);
-  const R=rand(63),palette=[0x8c4a2e,0x995839,0xbc8253,0x744024,0xb87449];
-  for(let i=0;i<209;i++){
-    const a=i*2.3999,h=R()*1.08,r=1.48-h*.77+R()*.044,w=.062+R()*.096;
-    let x=r*cos(a),z=r*sin(a);
-    ball(x,h,z,w,w*.84,w,palette[floor(R()*5)],6)
+  const R=rand(437);
+  let prev;
+  for(let [y,r] of [[-.016,1.52],[.127,1.39],[.35,1.21],[.632,1.04],[.914,.826],[1.047,.704],[1.094,.48]]){
+    const row=[];
+    for(let i=0;i<=42;i++){
+      const a=i*TAU/42,size=r*(1+.029*cos(a*7)+.018*sin(a*12)+.012*sin(a*5+y*8));
+      const p=woodPoint(sin(a)*size,y+.016*sin(a*8),cos(a)*size,1024*i/42,287-y*196+6*sin(6*a));
+      row.push(p);
+      if(!prev||!i)continue;
+      const k=.964+.089*sin(a);
+      woodFace(prev[i-1],prev[i],p,k,0,loam);
+      woodFace(prev[i-1],p,row[i-1],k,0,loam)
+    }
+    prev=row
   }
-  for(let i=0;i<42;i++){
-    const a=i*2.39,w=.03+.061*R();
-    ball(.644*cos(a),1.069,.644*sin(a),w,w,w,0x88512f,6)
+  lathe(0,0,0,[[1.077,.523],[.88,.411],[.877,0]],0x321f19,29);
+  const palette=[0x8c4a2e,0xd49b67,0xbc8253,0x744024,0xb87449];
+  for(let i=0;i<76;i++){
+    const a=i*2.3999,h=i<29?1.063:i<45?.024:R()*1.08,r=i<29?.605:1.481-h*.769,w=.036+R()*.057;
+    ball(r*cos(a),h,r*sin(a),w*1.14,w*.84,w,palette[floor(R()*5)],5)
   }
 }
 function winged(){

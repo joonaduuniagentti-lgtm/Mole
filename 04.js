@@ -30,7 +30,21 @@ function groundPoint(u,v){
   const k=camY/max(.025,sp-b*cp),d=(cp+b*sp)*k;
   return {x:camX+a*k*cs-d*sn,z:camZ-a*k*sn-d*cs}
 }
-function vertex(x,y,z){return project(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)}
+let posing=false,leanSin=0,leanCos=1,tiltSin=0,tiltCos=1,pivotY=0,pivotZ=0,whole=false;
+function pose(bend=0,tilt=0,y=.38,z=0,rigid=false){
+  posing=!!(bend||tilt);leanSin=sin(bend);leanCos=cos(bend);
+  tiltSin=sin(tilt);tiltCos=cos(tilt);pivotY=y;pivotZ=z;whole=rigid
+}
+function vertex(x,y,z){
+  if(posing){
+    const l=whole?1:clip((y-.11)*3.2);
+    const v=y-pivotY,w=z-pivotZ,b=v*leanCos-w*leanSin,u=x;
+    x=mix(x,x*tiltCos-b*tiltSin,l);
+    y=mix(y,pivotY+b*tiltCos+u*tiltSin,l);
+    z=mix(z,pivotZ+v*leanSin+w*leanCos,l)
+  }
+  return project(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)
+}
 function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
   const ratio=min(window.devicePixelRatio||1,1220/w,745/h)*fidelity;
@@ -177,7 +191,14 @@ function shade(x,z,w,d,opacity=.24){
 }
 function inkEdges(bake=false){
   for(let i=W+1;i<pixels.length-W-1;i++){
-    if(mesh[i]===2){if(bake)mesh[i]=3;let v=pixels[i],n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;let f=clip((.125-depth[i])*5.8,0,.47);pixels[i]=blend(blend(v,0xffccb9a7,f),n>0?0xffefe8cf:0xff20201b,abs(n));continue}if(mesh[i]!==1)continue;
+    if(mesh[i]===2){
+      if(bake)mesh[i]=3;
+      const n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;
+      const f=clip((.125-depth[i])*5.8,0,.47);
+      pixels[i]=blend(f?blend(pixels[i],0xffccb9a7,f):pixels[i],n>0?0xffefe8cf:0xff20201b,abs(n));
+      continue
+    }
+    if(mesh[i]!==1)continue;
     const q=depth[i],e=q*q*.075;
     if(q-depth[i-1]>e||q-depth[i+1]>e||q-depth[i-W]>e||q-depth[i+W]>e)pixels[i]=0xff19131c
   }
@@ -188,7 +209,7 @@ function woodPoint(x,y,z,u,v){
   const p=vertex(x,y,z);
   p.push(u*p[2],v*p[2]);return p
 }
-function woodFace(a,b,d,k,fog){
+function woodFace(a,b,d,k,fog,surface=bark){
   if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8)return;
   if(a[1]>b[1])[a,b]=[b,a];
   if(b[1]>d[1])[b,d]=[d,b];
@@ -210,7 +231,7 @@ function woodFace(a,b,d,k,fog){
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
       if(q<=depth[i])continue;
       let x=floor(u/q)&511,j=floor(v/q)&1023;
-      let col=blend(bark[(x<256?x:511-x)+((j<512?j:1023-j)<<8)],glaze,opacity);
+      let col=blend(surface[(x<256?x:511-x)+((j<512?j:1023-j)<<8)],glaze,opacity);
       pixels[i]=fog?blend(col,0xffb7b9a2,fog):col;depth[i]=q;mesh[i]=2
     }
   }
