@@ -55,7 +55,7 @@ function berry(x,y,z,s){
 const velvet=0x121319,coal=0x0d0e17,blush=0xef9195,chest=0x58638a;
 const ease=u=>{u=clip(u);return u*u*(3-2*u)};
 const pulse=(v,a,b,c,d)=>ease((v-a)/(b-a))*ease((d-v)/(d-c));
-const motion={idle:0,gx:0,gy:-.15,turn:0,nod:0,air:0,land:2,run:0,pace:0,phase:0,interest:0,tilt:0,rest:0,grin:0,
+const motion={idle:0,gx:0,gy:-.15,turn:0,nod:0,air:0,land:2,run:0,pace:0,span:1,settle:1,heading:null,lead:0,look:0,phase:0,interest:0,tilt:0,rest:0,grin:0,
               scratch:0,sniff:0,stretch:0,blink:0,when:2.22,now:0,last:'',after:0,seed:rand(48453)};
 const strideLength=run=>.896+.261*run;
 function perform(dt,distance){
@@ -76,12 +76,21 @@ function perform(dt,distance){
   m.land+=dt;
   follow('air',you.y>.001?1:0,you.y>.001?22:14);
   follow('run',distance>dt*4?1:0,10);
-  follow('pace',moving&&!down?ease(distance/(dt*1.67||1)):0,moving?24:16);
-  if(!down)m.phase=(m.phase+PI*distance/strideLength(m.run))%TAU;
+  const speed=distance/max(.0001,dt),walking=moving&&!down&&speed>.025;
+  if(walking){
+    m.settle=0;
+    follow('span',.48+.52*ease(speed/2.5),12)
+  }else m.settle+=dt;
+  follow('pace',walking?1:0,walking?24:14);
+  if(walking)m.phase=(m.phase+PI*distance/(strideLength(m.run)*m.span))%TAU;
   if(!moving&&m.pace<.006)m.phase=0;
+  const delta=m.heading===null?0:you.a-m.heading;
+  m.heading=you.a;
+  follow('lead',moving?clip(atan2(sin(delta),cos(delta))/max(.001,dt*7),-1,1):0,11);
   const s=m.idle%56;
   const still=active||carry?0:1;
   const search=pulse(s,2.1,2.35,3.55,3.97)-pulse(s,3.98,4.23,5.24,5.71);
+  const upward=pulse(s,2.52,2.68,3.54,3.88)+pulse(s,33.76,33.94,35.22,35.72);
   const smell=pulse(s,7,7.53,8.86,9.52)+pulse(s,37.31,37.9,39.27,39.94);
   const rub=pulse(s,12.84,13.43,14.74,15.38)+pulse(s,43.9,44.58,45.55,46.21);
   const smile=pulse(s,9.33,9.6,10.36,10.81)+pulse(s,26.8,27.23,28.25,28.69)+pulse(s,39.8,40.26,41,41.51);
@@ -105,7 +114,7 @@ function perform(dt,distance){
     if(act==='fly'){focus=butterfly;height=butterfly.y;weight=1}
     if(act==='give'){focus=mate;height=1.2;weight=1}
   }
-  let x=.14*sin(.91*t),y=-.12+.05*cos(t*1.83);
+  let x=.071*sin(.91*t),y=-.084+.044*cos(t*1.83);
   let interest=0;
   if(focus){
     const dx=focus.x-you.x,dz=focus.z-you.z;
@@ -124,12 +133,16 @@ function perform(dt,distance){
     x=mix(x,.94*(search+peek),abs(search+peek));
     y=mix(y,.19*abs(search)-.77*abs(peek),abs(search+peek));
     x=mix(x,-.57,m.scratch);y=mix(y,.78,m.scratch);
-    y=mix(y,-1,m.sniff);x*=1-m.sniff
+    y=mix(y,-1,m.sniff);x*=1-m.sniff;
+    y=mix(y,.91,upward)
   }
+  if(moving&&!carry){x=mix(x,m.lead,abs(m.lead));y=mix(y,.06,m.pace)}
+  // The eyes find a subject first. The chin lifts later and settles more slowly.
+  follow('look',max(upward,.83*interest*ease((y-.21)/.62))*still,6.6);
   follow('gx',x,24);follow('gy',y,23);follow('interest',interest,7);
-  follow('turn',.41*m.gx+.17*m.rest,6.1);
-  follow('nod',-.205*m.gy+.043*m.sniff,6.7);
-  follow('tilt',.057*m.gx+.086*m.rest+.123*m.scratch,5.5)
+  follow('turn',.373*m.gx+.139*m.rest+.107*m.lead,6.7);
+  follow('nod',-.211*m.gy+.043*m.sniff-.094*m.look,6.7);
+  follow('tilt',.052*m.gx+.066*m.rest+.123*m.scratch-.078*m.lead,5.5)
 }
 function acting(){
   const m=motion,at=(id,a,b,c,d)=>act===id?pulse(elapsed,a,b,c,d):0;
@@ -138,6 +151,7 @@ function acting(){
   const wave=at('hi',.047,.344,1.07,1.456),watch=at('fly',.05,.47,1.79,2.32);
   const nap=at('sleep',0,.22,1.04,1.37),delight=at('give',.56,.84,1.23,1.64);
   const land=pulse(m.land,0,.056,.075,.29);
+  const settle=pulse(m.settle,0,.073,.085,.243)*(1-m.air);
   const air=ease(you.y/.31),walk=m.pace*(1-air),run=m.run;
   const step=sin(m.phase)*walk,swing=cos(m.phase)*walk;
   const laugh=clip(m.grin+delight+.52*wave);
@@ -145,19 +159,19 @@ function acting(){
   const snuffle=m.sniff*sin(15*t);
   const breath=sin(t*2.83)+.18*sin(t*5.45);
   const blink=max(m.blink,nap,ease((bite-.68)*4),ease((m.stretch-.66)*4),ease((laugh-.57)/.31),m.sniff*.84);
-  const bend=.032*walk+.088*walk*run+.428*pick+.094*give-.084*bite-.047*m.grin-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
-  const bow=bend+.098*land+.182*buried;
-  const roll=.031*swing+.013*breath-.065*wave+.058*give+.078*m.scratch-.057*m.sniff;
-  const lift=.009*breath-.058*land+.024*jiggle+.029*air+.054*m.stretch-.034*pick+
+  const bend=.032*walk+.088*walk*run+.428*pick+.094*give-.084*bite-.047*m.grin-.078*m.look-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
+  const bow=bend+.037*settle+.098*land+.182*buried;
+  const roll=.042*swing-.041*m.lead+.013*breath-.065*wave+.058*give+.078*m.scratch-.057*m.sniff;
+  const lift=.009*breath+.022*m.look-.058*land-.021*settle+.024*jiggle+.029*air+.054*m.stretch-.034*pick+
     walk*mix(.038*cos(m.phase-.26)**2,.026+.098*sin(m.phase-.04)**2,run);
   const squash=.006*breath-.064*land+.031*air+.019*m.stretch+.012*jiggle+.011*walk*sin(2*m.phase-.45);
   const glance=clip(watch+.25*m.interest);
-  const joy=clip(laugh+.5*wave+.38*air+.55*at('eat',.46,.63,.74,.89));
-  const wow=clip(at('fly',.13,.37,1.19,1.68)+m.stretch+.58*m.scratch+.63*abs(m.rest));
+  const joy=clip(laugh+.5*wave+.38*air+.81*m.look+.55*at('eat',.46,.63,.74,.89));
+  const wow=clip(at('fly',.13,.37,1.19,1.68)+m.stretch+.58*m.scratch+.57*abs(m.rest)*(1-m.look));
   const nod=m.nod+.021*jiggle+.04*snuffle-.055*glance-.102*m.stretch-.056*m.grin+.076*nap-.034*walk+.019*walk*sin(2*m.phase-.52);
   const tilt=m.tilt-.085*wave+.077*watch-.042*swing;
   const toss=.014*step+.048*jiggle-.094*air+.046*breath;
-  const twist=.084*step+.112*m.rest;
+  const twist=(carry?.039:.084)*step+.112*m.rest;
   return {pick,bite,give,pour,wave,watch,nap,land,air,walk,step,swing,laugh,jiggle,snuffle,blink,bow,roll,lift,squash,joy,wow,nod,tilt,toss,twist,breath}
 }
 
@@ -219,10 +233,10 @@ function model(){
     const d=forward+x*sa-z*ca,v=base+y-camY,w=1/(d*cp-v*sp||1e-8);
     return [px+(right+x*ca+z*sa)*mag*w,py-(d*sp+v*cp)*mag*w,w]
   };
-  edge=4;feet(a);
-  region=2;coat(a,bias);
+  edge=5;feet(a);
+  edge=4;region=2;coat(a,bias);
   region=3;features(a);
-  region=1;arms(a);
+  edge=6;region=1;arms(a);edge=4;
   if(carry&&act!=='pour'){
     const scale=1.06*(1-.49*ease((a.bite-.7)/.3));
     berry(0,.847-.201*a.pick+.233*a.bite+.055*a.give,.657+.117*a.pick+.21*a.give-.23*a.bite,scale)
@@ -231,7 +245,8 @@ function model(){
   rig=null;
   const stride=W;
   pixels=scene.pixels;mesh=scene.mesh;depth=scene.depth;W=scene.W;H=scene.H;edge=1;
-  const zbuf=paintLayer.depth,paint=paintLayer.pixels;
+  const zbuf=paintLayer.depth,paint=paintLayer.pixels,part=paintLayer.mesh;
+  const overlaps=(idx,bound)=>zbuf[idx]>0&&zbuf[idx]<bound&&part[idx]===4&&(paint[idx]&255)<40;
   for(let y=y0;y<y1;y++){
     let j=2*(y-y0)*stride;
     for(let i=y*W+x0,end=y*W+x1;i<end;i++,j+=2){
@@ -245,7 +260,11 @@ function model(){
           col=paint[p];
           const bound=q-q*q*.073;
           const pink=(col&255)>169&&(col>>8&255)<188;
-          if(zbuf[p-1]<bound||zbuf[p+1]<bound||zbuf[p-stride]<bound||zbuf[p+stride]<bound)col=0xff160f11;
+          if(zbuf[p-1]<bound||zbuf[p+1]<bound||zbuf[p-stride]<bound||zbuf[p+stride]<bound){
+            // A fine reverse line keeps black limbs readable against the coat.
+            const rim=part[p]!==4&&(col&255)<40&&(overlaps(p-1,bound)||overlaps(p+1,bound)||overlaps(p-stride,bound)||overlaps(p+stride,bound));
+            col=rim?0xff827976:0xff160f11
+          }
           else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.7)
         }
         r+=col&255;g+=col>>8&255;b+=col>>16&255
@@ -344,13 +363,13 @@ function features(a){
   }
   const chew=act==='eat'?pulse(elapsed,.38,.48,.77,.89):0;
   const purse=clip(a.wow+.84*chew);
-  const gape=clip(.23+.56*a.joy+.25*a.walk+.5*a.wow+a.bite-.7*chew-.23*a.nap);
-  const lipY=1.139-.013*chew*cos(elapsed*35),lift=.051+.012*a.joy-.049*purse;
-  const w=.132+.011*a.joy-.092*purse;
+  const gape=clip(.165+.67*a.joy+.274*a.walk+.51*a.wow+a.bite-.76*chew-.165*a.nap+.082*a.jiggle);
+  const lipY=1.119-.011*chew*cos(elapsed*35),lift=.061+.011*a.joy-.061*purse;
+  const w=.134+.011*a.joy-.094*purse;
   const skin=(x,y)=>[x,y,sqrt(widthAt(y)**2-x*x)+.016];
   let last;
   for(let i=0;i<=32;i++){
-    const u=i/16-1,X=u*w,h=lipY+lift*(u*u+.086*u);
+    const u=i/16-1,X=u*w-.027*profile,h=lipY+lift*(u*u+.086*u);
     const inside=max(0,1-(u/(.42+.54*purse+.105*gape))**2);
     const top=h+.008+.017*purse*inside,bot=h-.009-.169*gape*sqrt(inside);
     const p=vertex(...skin(X,top)),q=vertex(...skin(X,bot));
@@ -358,12 +377,13 @@ function features(a){
     last=[p,q]
   }
   if(purse<.6)for(let s of [-1,1]){
-    const x=w*s,y=lipY+lift*(1+.086*s);
+    const x=w*s-.027*profile,y=lipY+lift*(1+.086*s);
     stroke([skin(x-.013*s,y+.013),skin(x,y),skin(x+.013*s,y-.024)],.007,coal)
   }
   if(gape>.52&&purse<.55){
     const y=lipY-.16*gape-.036;
-    stroke([skin(-.037,y+.015),skin(-.021,y+.004),skin(.007,y),skin(.035,y+.012)],.006,0x222334)
+    const x=-.027*profile;
+    stroke([skin(x-.037,y+.015),skin(x-.021,y+.004),skin(x+.007,y),skin(x+.035,y+.012)],.006,0x222334)
   }
   const h=1.239+a.snuffle*.013;
   lathe(0,h,0,[[-.087,0,0,.345],[-.077,.054,.072,.362],[-.053,.091,.102,.382],
@@ -374,7 +394,7 @@ function features(a){
 }
 
 function feet(a){
-  const m=motion,length=strideLength(m.run);
+  const m=motion,length=strideLength(m.run)*m.span;
   // One cycle per pair of steps. During contact the foot travels back at ground speed.
   const contact=.47-.144*m.run;
   for(let side of [-1,1]){
@@ -388,7 +408,8 @@ function feet(a){
     // Roll onto the toes, tuck under the hip, then show the sole before landing.
     const tip=a.walk*(-.97*pulse(u,0,.135,.19,.53)+.46*pulse(u,.39,.66,.81,1))+.56*kick;
     const c=cos(tip),s=sin(tip);
-    const y=.003+(.135+.049*m.run)*pass*a.walk+.158*abs(s)+a.air*(.084-.058*side);
+    const recover=4*m.pace*(1-m.pace)*ease(abs(stride)/.33)*(1-a.air);
+    const y=.003+(.135+.049*m.run)*pass*a.walk+max(.162*s,-.186*s)+.058*recover+a.air*(.084-.058*side);
     const local=(X,Y,Z)=>[x+X,y+c*Y+s*Z,z+c*Z-s*Y];
     const hip=[side*.171,.327+a.lift,.008];
     const ankle=local(0,.145,-.057),knee=[side*.193,.229+.104*pass*a.walk+a.lift,.56*z+.083*pass*a.walk];
@@ -448,7 +469,7 @@ function palm(hand,side,up,reach,spread,turn,twist){
       stroke([local(x,.06,.113),local(x,.092,.095),local(x,len-.012,.067+reach*.058)],.006,0x793f41)
     }
   }
-  const thumb=local(-side*(.16+.038*spread),.008+.053*reach,.05+.043*reach);
+  const thumb=local(-side*(.151+.038*spread),.008+.053*reach,.05+.043*reach);
   tube(hand,thumb,.071,.058,blush,8);
   ball(...thumb,.059,.059,.056,blush,9)
 }
@@ -458,12 +479,12 @@ function arms(a){
   for(let side of [-1,1]){
     const wave=side<0?a.wave:0,invite=side>0?a.watch:0;
     const scratch=side>0?m.scratch:0;
-    const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.walk*sin(m.phase-.19);
+    const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.walk*m.span*sin(m.phase-.19);
     const back=max(swing,0),front=max(-swing,0);
-    let h=[side*(.474+.011*a.breath+.072*a.walk),.531+.198*back+.201*front+.025*a.jiggle,.129-.516*swing-.08*back];
-    let b=[side*.444,.707+.061*back,-swing*.281];
-    let up=PI+.52*swing+.13*side*a.swing,roll=.107*side,open=.128+.148*a.walk,grip=0;
-    let twist=side*(.27+.43*a.walk);
+    let h=[side*(.474+.011*a.breath+.042*a.walk+.056*m.look),.531+.177*back+.204*front+.025*a.jiggle,.129-.494*swing-.08*back+.048*m.look];
+    let b=[side*(.444+.034*a.walk),.707+.066*back-.088*front,-swing*.273-.079*a.walk-.076*side*a.swing];
+    let up=PI+.69*swing+.16*side*a.swing-.11*m.look,roll=.107*side,open=.128+.148*a.walk+.21*m.look,grip=0;
+    let twist=side*(.27+.43*a.walk-.21*m.look);
     const lead=(k,end,elbow,angle,cant,fan,curl=0)=>{
       h=h.map((x,i)=>mix(x,end[i],k));b=b.map((x,i)=>mix(x,elbow[i],k));
       twist*=1-k;up=mix(up,angle,k);roll=mix(roll,cant,k);
