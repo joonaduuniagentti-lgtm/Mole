@@ -81,8 +81,8 @@ function groundLight(){
 }
 function leaf(x,y,z,a,h,w,col){
   const u=sin(a),v=cos(a),slim=h<.28;
-  if(slim||abs(camX-x)+abs(camZ-z)>9){
-    const p=vertex(x,y,z),q=vertex(x+u*h*.69,y+h*.83,z+v*h*.69);
+  if(slim||abs(camX-(ox+x*oc+z*os))+abs(camZ-(oz+z*oc-x*os))>10){
+    const p=vertex(x,y,z),q=vertex(x+u*h*.82,y+h*.82,z+v*h*.82);
     const mid=vertex(x+u*h*.23,y+h*.58,z+v*h*.23);
     for(let i of [-1,1]){
       const side=vertex(x+u*h*.34+i*v*w,y+h*.58,z+v*h*.34-i*u*w);
@@ -108,9 +108,8 @@ function leaf(x,y,z,a,h,w,col){
   }
 }
 function bluebells(o){
+  const q=project(o.x,0,o.z)[2];
   const {x,z,h,a}=o;
-  const q=project(x,0,z)[2];
-  if(q>.65||inFront(x,z,h*.58))return;
   place(x,0,z,a,h);
   const blue=[0x747acb,0x6461ad,0x8284dc];
   tube([0,0,0],[0,.88,0],.021,.014,0x325330);
@@ -137,7 +136,7 @@ function bluebells(o){
 }
 function petals(x,y,z,r,col,n){
   const p=vertex(x,y,z),q=p[2];
-  if(q<=0||q>1.3)return;
+  if(q<=0||q>8)return;
   const rad=F*q*r;
   const dot=(u,v,a,b,ang,col)=>{
     const C=cos(ang),S=sin(ang);
@@ -178,7 +177,6 @@ function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
-  if(along<dist+.17&&abs(side)<r*1.22+.58||length2(o,you)<r*1.24)return;
   place(x,0,z);
   const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
   const mist=clip((along-11)*.014,0,.24);
@@ -229,18 +227,14 @@ function tree(o){
   }
   place()
 }
-function inFront(x,z,pad){
-  return (x-you.x)*sn+(z-you.z)*cs>-.15&&abs((x-you.x)*cs-(z-you.z)*sn)<.49+pad
-}
 function fern(o){
   let {x,z,h,a}=o;
   const p=project(x,0,z);
-  if(p[2]>.61||inFront(x,z,h*.86))return;
   place(x,0,z,a,h);
   const near=F*p[2]*h>65;
   for(let k=0;k<5;k++){
     const b=k*2.4,dx=sin(b),dz=cos(b),w=.45+.45*abs(sin(k*2.1)),height=1.48-.64*w;
-    let last=[0,0,0],n=near?10:7;
+    let last=[0,0,0],n=10;
     const hue=[0x86a654,0x699451,0x779954,0x498052,0x5d954e][k];
     for(let i=1;i<=n;i++){
       const s=i/n,x=dx*w*s*s,z=dz*w*s*s,y=height*(s*1.73-.78*s*s);
@@ -250,6 +244,11 @@ function fern(o){
         const v=side*(.218-.094*s),u=(.05+s*.06);
         const mid=vertex(x,y,z),tip=vertex(x+v*dz+u*dx,y+.086,z-v*dx+u*dz);
         const light=tint(hue,1+.059*side+.12*s);
+        if(!near){
+          const m=vertex(x+.62*v*dz+(.51*u+.061)*dx,y+.048+.052,z-.62*v*dx+(.51*u+.061)*dz);
+          const n=vertex(x+.62*v*dz+(.51*u-.061)*dx,y+.048-.052,z-.62*v*dx+(.51*u-.061)*dz);
+          quad(mid,m,tip,n,light);continue
+        }
         for(let sign of [-1,1]){
           const m=vertex(x+.62*v*dz+(.51*u+.066*sign)*dx,y+.04+.053*sign,z-.62*v*dx+(.51*u+.066*sign)*dz);
           const q=vertex(x+.91*v*dz+(.91*u+.047*sign)*dx,y+.074+.033*sign,z-.91*v*dx+(.91*u+.047*sign)*dz);
@@ -262,8 +261,10 @@ function fern(o){
   place()
 }
 function visible(p,r,h){
-  const a=project(p.x,0,p.z),q=a[2];
-  return q>0&&q<1.6&&a[0]>-F*q*r&&a[0]<W+F*q*r&&a[1]-F*q*h<H+36
+  const dx=p.x-camX,dz=p.z-camZ,d=-dx*sn-dz*cs;
+  const far=(d+r)*cp+camY*sp;
+  if(far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F)return false;
+  return ((d+r)*sp+(h-camY)*cp)*F>=(cy-H)*far
 }
 function drawStill(){
   landscape();edge=2;place();
@@ -273,7 +274,7 @@ function drawStill(){
   for(let o of bells)if(visible(o,1,o.h))bluebells(o);
   for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);
   for(let {x,z,h} of shrooms){
-    if(!visible({x,z},.5,h)||inFront(x,z,h*.45)&&project(x,0,z)[2]>.31)continue;
+    if(!visible({x,z},.5,h))continue;
     lathe(x,0,z,[[0,h*.14],[h*.54,h*.083],[h*.75,h*.131]],0xffe6c6,9);
     lathe(x,h*.62,z,[[0,0],[0,h*.47],[.16*h,h*.43],[.31*h,h*.271],[.354*h,0]],0xd94325,14);
     for(let i=0;i<8;i++){
@@ -304,16 +305,13 @@ function drawField(){
   }
   edge=2;place();
   shade(you.x,you.z,.545,.43,.31);shade(mate.x,mate.z,.58,.47);
-  for(let o of plants)if(visible(o,.7,o.h)){
-    const p=project(o.x,0,o.z),k=p[2];
-    let h=o.h;
-    if(inFront(o.x,o.z,h*.48))h*=.36;
-    if(k<.73)flowers(o.x,o.z,h,o.col,k<.057?2:o.n,o.a)
+  for(let o of plants)if(visible(o,o.h*.65,o.h*1.23)){
+    flowers(o.x,o.z,o.h,o.col,o.n,o.a)
   }
   edge=1;
   if(act!=='pour'){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
   edge=2;
-  let growth=clip((t-wet)*.9)*clip((54-t+wet)*.25);
+  let growth=wet<0?0:clip((t-wet)*.9);
   for(let i=0;i<4;i++)flowers(patch.x+cos(i*2.4)*.38,patch.z+sin(i*2.4)*.34,.83+.17*sin(i),colors[1+i],4,i,growth);
   for(let i=0;i<8;i++){
     const a=i*2.4;
@@ -342,7 +340,7 @@ function drawField(){
   if(visible(mate,.87,2))companion();
   model();
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
-  if(flyP[2]<.51&&flyP[2]>0&&!night)winged();
+  if(flyP[2]>0&&!night)winged();
   inkEdges();
   c.putImageData(frame,0,0)
 }

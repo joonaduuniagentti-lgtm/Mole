@@ -15,15 +15,27 @@ function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
 }
 function viewpoint(p){
-  sn=sin(yaw);cs=cos(yaw);cp=cos(pitch);sp=sin(pitch);
-  camX=p.x+sn*dist;camZ=p.z+cs*dist;camY=1.09+Math.tan(pitch)*dist;
+  sn=sin(yaw);cs=cos(yaw);
+  // Keep the viewing radius while lifting the camera over an obstructed sightline.
+  let reach=dist;
+  const radius=dist/cos(pitch);
+  if(!inside)for(const o of trees){
+    const x=o.x-p.x,z=o.z-p.z,along=x*sn+z*cs,side=abs(x*cs-z*sn);
+    const r=o.r*1.14+.15;
+    if(along<=0||along>dist+r+1||side>=r+1)continue;
+    const edge=along-sqrt(max(0,(r+.46)**2-side*side));
+    const s=clip((side-r+.16)/1.16);
+    reach=min(reach,mix(max(.24,edge),dist,s*s*(3-2*s)))
+  }
+  cp=reach/radius;sp=sqrt(max(0,1-cp*cp));
+  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+radius*sp;
   cy=H*(inside?.633:.49)
 }
 function project(x,y,z){
   const dx=x-camX,dz=z-camZ,dy=y-camY,d=-dx*sn-dz*cs;
   const w=d*cp-dy*sp;
-  const q=F/w;
-  return [W*.5+(dx*cs-dz*sn)*q,cy-(d*sp+dy*cp)*q,1/w]
+  const inv=1/(w||1e-8),q=F*inv;
+  return [W*.5+(dx*cs-dz*sn)*q,cy-(d*sp+dy*cp)*q,inv]
 }
 function groundPoint(u,v){
   let a=(u-W*.5)/F,b=(cy-v)/F;
@@ -108,8 +120,28 @@ function landscape(){
   }
 }
 // Scan conversion uses reciprocal camera depth for visibility.
+// Clip faces crossing the camera plane, preserving their projected paint coordinates.
+function clipped(a,b,d,paint){
+  const poly=[];
+  let last=d,z=1/last[2];
+  for(const p of [a,b,d]){
+    const w=1/p[2];
+    if((z>=.125)!==(w>=.125)){
+      const s=(.125-z)/(w-z);
+      const q=[mix(last[0]*z,p[0]*w,s)*8,mix(last[1]*z,p[1]*w,s)*8,8];
+      if(p.length>3)q.push(mix(last[3]*z,p[3]*w,s)*8,mix(last[4]*z,p[4]*w,s)*8);
+      poly.push(q)
+    }
+    if(w>=.125)poly.push(p);
+    last=p;z=w
+  }
+  for(let i=2;i<poly.length;i++)paint(poly[0],poly[i-1],poly[i])
+}
 function tri(a,b,d,col){
-  if(a[2]<0||b[2]<0||d[2]<0||a[2]>8||b[2]>8||d[2]>8)return;
+  if(a[2]<0||b[2]<0||d[2]<0||a[2]>8||b[2]>8||d[2]>8){
+    if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>tri(u,v,w,col));
+    return
+  }
   let k;
   if(a[1]>b[1]){k=b;b=a;a=k}
   if(b[1]>d[1]){k=b;b=d;d=k}
@@ -210,7 +242,10 @@ function woodPoint(x,y,z,u,v){
   p.push(u*p[2],v*p[2]);return p
 }
 function woodFace(a,b,d,k,fog,surface=bark){
-  if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8)return;
+  if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8){
+    if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>woodFace(u,v,w,k,fog,surface));
+    return
+  }
   if(a[1]>b[1])[a,b]=[b,a];
   if(b[1]>d[1])[b,d]=[d,b];
   if(a[1]>b[1])[a,b]=[b,a];
