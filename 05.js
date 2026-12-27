@@ -246,6 +246,7 @@ function model(){
   const stride=W;
   pixels=scene.pixels;mesh=scene.mesh;depth=scene.depth;W=scene.W;H=scene.H;edge=1;
   const zbuf=paintLayer.depth,paint=paintLayer.pixels,part=paintLayer.mesh;
+  const seam=(id,p)=>zbuf[p]>0&&part[p]>=8&&part[p]<id;
   const overlaps=(idx,bound)=>zbuf[idx]>0&&zbuf[idx]<bound&&part[idx]===4&&(paint[idx]&255)<40;
   for(let y=y0;y<y1;y++){
     let j=2*(y-y0)*stride;
@@ -265,6 +266,7 @@ function model(){
             const rim=part[p]!==4&&(col&255)<40&&(overlaps(p-1,bound)||overlaps(p+1,bound)||overlaps(p-stride,bound)||overlaps(p+stride,bound));
             col=rim?0xff827976:0xff160f11
           }
+          else if(part[p]>=9&&(seam(part[p],p-1)||seam(part[p],p+1)||seam(part[p],p-stride)||seam(part[p],p+stride)))col=0xff412640;
           else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.7)
         }
         r+=col&255;g+=col>>8&255;b+=col>>16&255
@@ -448,30 +450,76 @@ function curveArm(first,mid,end){
     prev=row
   }
   ball(...first,.121,.121,.121,velvet,12);
-  ball(...end,.105,.106,.107,velvet,10)
+  ball(...end,.094,.093,.092,velvet,10)
 }
-function palm(hand,side,up,reach,spread,turn,twist){
-  const dx=cos(turn),dy=sin(turn),f=cos(up),g=sin(up);
-  const c=cos(twist),s=sin(twist);
+function palm(hand,side,up,grip,spread,turn,twist,elbow){
+  // Orthonormal wrist frame. Bend in the plane of the palm, then rotate the forearm.
+  const dx=cos(turn),dy=sin(turn),f=cos(up),g=sin(up),c=cos(twist),s=sin(twist);
   const local=(x,y,z)=>{
-    const u=x*c+z*s,v=x*(-s)+z*c;
-    return [hand[0]+u*dx-y*f*dy,hand[1]+u*dy+y*f*dx,hand[2]+v+y*g]
+    const u=x*c+z*s,v=z*c-x*s,w=y*f-v*g;
+    return [hand[0]+u*dx-w*dy,hand[1]+u*dy+w*dx,hand[2]+y*g+v*f]
   };
-  ball(...hand,.134,.134,.121,blush,16);
-  for(let i=-1;i<=1;i++){
-    const X=i*(.077+.058*spread),len=.193+.047*spread-.03*abs(i)-.05*reach;
-    const start=local(i*.064,.04,.021);
-    const end=local(X,len,.02+reach*.056);
-    tube(start,end,.055,.046,blush,12);
-    ball(...end,.046,.048,.045,blush,9);
-    if(i<1&&spread<.78){
-      const x=(i+.5)*.074;
-      stroke([local(x,.06,.113),local(x,.092,.095),local(x,len-.012,.067+reach*.058)],.006,0x793f41)
+  const wrist=local(0,-.087,0);
+  curveArm([side*.302,.839,.013],elbow,wrist);
+  // Broad palm with a short, almost straight cuff. Use the same flat fill for all digits.
+  const wash=color(blush);
+  function skin(rings,segments=12){
+    let prev;
+    for(const [x,y,z,r,d,bend=0,fan=0] of rings){
+      const row=[],cf=cos(fan),sf=sin(fan),cb=cos(bend),sb=sin(bend);
+      for(let j=0;j<segments;j++){
+        const a=TAU*j/segments,u=r*cos(a),v=d*sin(a);
+        row.push(vertex(...local(x+u*cf+v*sb*sf,y+u*sf-v*sb*cf,z+v*cb)))
+      }
+      if(prev)for(let j=0;j<segments;j++){
+        const k=(j+1)%segments;
+        quad(prev[j],prev[k],row[k],row[j],wash)
+      }
+      prev=row
     }
   }
-  const thumb=local(-side*(.151+.038*spread),.008+.053*reach,.05+.043*reach);
-  tube(hand,thumb,.071,.058,blush,8);
-  ball(...thumb,.059,.059,.056,blush,9)
+  edge=7;
+  skin([[0,-.119,0,0,0],[0,-.116,0,.102,.093],[0,-.086,0,.115,.099],
+    [0,-.036,0,.132,.093],[0,.016,0,.142,.08],[0,.049,0,.14,.067],
+    [0,.078,0,.117,.048],[0,.093,0,.06,.02],[0,.096,0,0,0]],18);
+  // Each finger has a rounded tip and a progressively tighter curl towards the palm.
+  for(let i=-1;i<=1;i++){
+    const outside=i*side;
+    const fan=-i*(.016+.475*spread)-.015*side;
+    const len=(i===0?.157:outside<0?.135:.118)+.009*spread;
+    const bend=.09+.086*outside+.082*(1-spread)+grip*(2.06+.19*outside);
+    let x=i*.088,y=.039,z=0;
+    const rings=[[x,y,z,.052,.054,0,fan]];
+    for(let k=1;k<=6;k++){
+      const u=k/6,angle=bend*((k-.5)/6)**1.37;
+      x-=len/6*sin(fan)*cos(angle);
+      y+=len/6*cos(fan)*cos(angle);
+      z+=len/6*sin(angle);
+      const r=.052-.008*u;
+      rings.push([x,y,z,r,r+.003*(1-u),bend*u**1.37,fan])
+    }
+    for(let j=1;j<=4;j++){
+      const t=PI*j/8,r=.044*cos(t),w=.044*sin(t);
+      rings.push([x-w*sin(fan)*cos(bend),y+w*cos(fan)*cos(bend),z+w*sin(bend),r,r,bend,fan])
+    }
+    edge=9+i;
+    skin(rings)
+  }
+  const fan=side*(1.31+.027*spread-.54*grip),fold=.07+grip*1.54;
+  let x=-side*.081,y=-.018,z=.006;
+  const thumb=[[x,y,z,.066,.059,.13,fan]];
+  for(let k=1;k<=6;k++){
+    const u=k/6,angle=fold*u,dist=(.127+.032*spread)/6;
+    x-=dist*sin(fan)*cos(angle);y+=dist*cos(fan)*cos(angle);z+=dist*sin(angle);
+    const r=.071-.021*ease(u);
+    thumb.push([x,y,z,r,r*.94,angle,fan])
+  }
+  for(let k=1;k<=4;k++){
+    const r=.05*cos(k*PI/8),w=.05*sin(k*PI/8);
+    thumb.push([x-w*sin(fan)*cos(fold),y+w*cos(fan)*cos(fold),z+w*sin(fold),r,r,fold,fan])
+  }
+  edge=11;skin(thumb);
+  edge=6
 }
 function arms(a){
   const m=motion;
@@ -481,10 +529,10 @@ function arms(a){
     const scratch=side>0?m.scratch:0;
     const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.walk*m.span*sin(m.phase-.19);
     const back=max(swing,0),front=max(-swing,0);
-    let h=[side*(.474+.011*a.breath+.042*a.walk+.056*m.look),.531+.177*back+.204*front+.025*a.jiggle,.129-.494*swing-.08*back+.048*m.look];
-    let b=[side*(.444+.034*a.walk),.707+.066*back-.088*front,-swing*.273-.079*a.walk-.076*side*a.swing];
-    let up=PI+.69*swing+.16*side*a.swing-.11*m.look,roll=.107*side,open=.128+.148*a.walk+.21*m.look,grip=0;
-    let twist=side*(.27+.43*a.walk-.21*m.look);
+    let h=[side*(.499+.011*a.breath+.013*a.walk+.028*m.look),.531+.177*back+.204*front+.025*a.jiggle,.272-.143*a.walk-.494*swing-.08*back+.048*m.look];
+    let b=[side*(.444+.034*a.walk),.702+.066*back-.088*front,.117*(1-a.walk)-swing*.273-.079*a.walk-.076*side*a.swing];
+    let up=PI+.69*swing+.16*side*a.swing-.11*m.look,roll=.083*side,open=.046+.123*a.walk+.21*m.look,grip=0;
+    let twist=-side*(.59+.08*a.walk-.16*m.look);
     const lead=(k,end,elbow,angle,cant,fan,curl=0)=>{
       h=h.map((x,i)=>mix(x,end[i],k));b=b.map((x,i)=>mix(x,elbow[i],k));
       twist*=1-k;up=mix(up,angle,k);roll=mix(roll,cant,k);
@@ -510,8 +558,7 @@ function arms(a){
       if(act==='pour')lead(1,[side*.19,side===1?1.03+.086*a.pour:.74,.68+.085*a.pour],
         [side*.56,.662,.34],.38,.58*side,.04,.97)
     }
-    curveArm([side*.302,.839,.013],b,h);
-    palm(h,side,up,grip,open,roll,twist)
+    palm(h,side,up,grip,open,roll,twist,b)
   }
 }
 
