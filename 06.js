@@ -1,7 +1,7 @@
 'use strict';
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
 const R=rand(2216),leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
-const ferns=[],bells=[],bounds=25;
+const ferns=[],bells=[],bounds=25,treeOrder=[];
 const pool={x:-.65,z:-18.5,rx:4.7,rz:3.34};
 function poolDist(x,z){
   const u=(x-pool.x)/pool.rx,v=(z-pool.z)/pool.rz;
@@ -50,6 +50,7 @@ function populate(){
     if(clear(x,z))plants.push({x,z,h:.48+R()*.84,col:colors[floor(R()*6)],n:3,a})
   }
   outskirts(clear);
+  treeOrder.push(...trees);
   paintSoil();shore();groundLight();paths()
 }
 function outskirts(clear){
@@ -308,7 +309,8 @@ function flowers(x,z,h,col,n,a,stage=1){
 function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
-  if(along>38||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  if(along>35+r||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  if((along-r*2.7)*sp-camY*cp>cy/F*((along+r*2.7)*cp+camY*sp))return;
   place(x,0,z);
   const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
   const mist=clip((along-11)*.014,0,.24);
@@ -325,7 +327,8 @@ function tree(o){
       woodFace(prev[i-1],prev[i],p,k,mist);
       woodFace(prev[i-1],p,row[i-1],k,mist)
     }
-    prev=row
+    prev=row;
+    if((along-r*1.8)*sp+(y-camY)*cp>cy/F*((along+r*1.8)*cp+(camY-y)*sp))break
   }
   if(along<18){
     for(let i=0;i<7;i++){
@@ -395,14 +398,15 @@ function fern(o){
 function visible(p,r,h){
   const dx=p.x-camX,dz=p.z-camZ,d=-dx*sn-dz*cs;
   const far=(d+r)*cp+camY*sp;
-  if(d-r>34||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F)return false;
+  if(d-r>34||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F||(d-r)*sp-camY*cp>cy*far/F)return false;
   return ((d+r)*sp+(h-camY)*cp)*F>=(cy-H)*far
 }
 function drawStill(){
   landscape();edge=2;place();
   if(visible(home,1.8,1.36))hill();
   place();edge=2;
-  for(let o of trees)tree(o);
+  treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
+  for(let o of treeOrder)tree(o);
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(visible(o,1,o.h))bluebells(o);
   for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);

@@ -10,7 +10,7 @@ function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
 let fidelity=1,W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
-let ground,sky,bark,lightMap,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
+let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
 }
@@ -24,8 +24,10 @@ function viewpoint(p){
     const r=o.r*1.14+.15;
     if(along<=0||along>dist+r+1||side>=r+1)continue;
     const edge=along-sqrt(max(0,(r+.46)**2-side*side));
-    const s=clip((side-r+.16)/1.16);
-    reach=min(reach,mix(max(.24,edge),dist,s*s*(3-2*s)))
+    const sideClear=clip((side-r+.15)/1.15),behind=clip(1-along/1.26);
+    const s=max(sideClear,behind);
+    const horizontal=mix(max(.24,edge),dist,s*s*(3-2*s));
+    reach=min(reach,horizontal)
   }
   cp=reach/radius;sp=sqrt(max(0,1-cp*cp));
   camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+radius*sp;
@@ -63,7 +65,7 @@ function resolution(){
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
   F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
-  mesh=new Uint8Array(W*H)
+  distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H)
 }
 function samplePhoto(img,x,y,w,h,dw,dh){
   const layer=document.createElement('canvas');layer.width=dw;layer.height=dh;
@@ -121,6 +123,7 @@ function landscape(){
       pixels[i]=col;depth[i]=q-.00025
     }
   }
+  distancePaint.set(pixels)
 }
 // Scan conversion uses reciprocal camera depth for visibility.
 // Clip faces crossing the camera plane, preserving their projected paint coordinates.
@@ -230,7 +233,9 @@ function inkEdges(bake=false){
       if(bake)mesh[i]=3;
       const n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;
       const f=clip((.125-depth[i])*5.8,0,.47);
-      pixels[i]=blend(f?blend(pixels[i],0xffccb9a7,f):pixels[i],n>0?0xffefe8cf:0xff20201b,abs(n));
+      let painted=blend(f?blend(pixels[i],0xffccb9a7,f):pixels[i],n>0?0xffefe8cf:0xff20201b,abs(n));
+      if(depth[i]<.04545)painted=blend(painted,distancePaint[i],clip((1/depth[i]-22)/10));
+      pixels[i]=painted;
       continue
     }
     if(mesh[i]!==1)continue;
