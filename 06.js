@@ -70,7 +70,7 @@ function flowers(x,z,h,col,n,a,stage=1){
 function tree(o){
   let {x,z,r,h}=o;
   const p=project(x,1,z);if(p[2]>1/dist&&abs(p[0]-W/2)<F*(r*1.6+.64)*p[2])return;
-  origin(x,0,z);
+  place(x,0,z);
   lathe(0,0,0,[[0,r*1.74],[.45,r*1.1],[2.65,r],[h,r*.46]],0x684032,18,(j,a)=>[0x4e2c29,0x704132,0x583128,0x7d5140][floor(a*9)%4]);
   for(let i=0;i<6;i++){
     let a=i*1.047;
@@ -87,18 +87,18 @@ function tree(o){
       lathe(0,v,0,[[0,0],[.03,r],[.3,r*.73],[h*.25,0]],0x294a3a+i*0x010302,12);
     }
   }
-  origin()
+  place()
 }
 function visible(p,r,h){
   const a=project(p.x,0,p.z),q=a[2];
   return q>0&&q<1.6&&a[0]>-F*q*r&&a[0]<W+F*q*r&&a[1]-F*q*h<H+36
 }
 function drawField(){
-  landscape();edge=2;origin();
+  landscape();edge=2;place();
   shade(you.x,you.z,.545,.43,.29);shade(mate.x,mate.z,.58,.47);shade(home.x,home.z,1.73,1.54);
   for(let o of trees)if(visible(o,3,10))shade(o.x,o.z,o.r*3,o.r*2.4,.15);
   for(let o of plants)if(visible(o,.63,o.h))shade(o.x,o.z,o.h*.41,o.h*.32,.113);
-  hill();origin();edge=2;
+  hill();place();edge=2;
   for(let o of trees)if(visible(o,3,10))tree(o);
   for(let {x,z,h} of shrooms){
     if(!visible({x,z},.5,h))continue;
@@ -118,7 +118,7 @@ function drawField(){
     if(k<.73)flowers(o.x,o.z,h,o.col,o.n,o.a)
   }
   edge=1;
-  if(act!=='pour'){origin(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);origin()}
+  if(act!=='pour'){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
   let growth=clip((t-wet)*.9)*clip((54-t+wet)*.25);
   for(let i=0;i<4;i++)flowers(patch.x+cos(i*2.4)*.38,patch.z+sin(i*2.4)*.34,.83+.17*sin(i),colors[1+i],4,i,growth);
   for(let i=0;i<8;i++){
@@ -132,7 +132,7 @@ function drawField(){
       ball(you.x+sin(you.a)*(1.23+a*.93)+.14*sin(i),1.15*(1-a*a),you.z+cos(you.a)*(1.23+a*.93)+.13*cos(i),.019,.046,.021,0x8dc7e7,5)
     }
   }
-  edge=2;origin();
+  edge=2;place();
   const crumbs=[0x865130,0xac673c,0x71442b];
   for(let o of trail){
     const s=clip((1.8-t+o.t)*1.6);
@@ -265,7 +265,7 @@ function update(dt){
     for(let o of [...trees,{...home,r:1.24}]){
       let along=(o.x-you.x)*dx+(o.z-you.z)*dz;
       let cross=(o.z-you.z)*dx-(o.x-you.x)*dz;
-      if(goal.id!=='home'&&along>0&&along<min(2.4,length2(you,goal.p))&&abs(cross)<o.r+.39){
+      if(!(goal.id==='home'&&o.x===home.x)&&along>0&&along<min(2.4,length2(you,goal.p))&&abs(cross)<o.r+.39){
         const factor=(cross>0?1:-1)*min(3,(o.r+.53-abs(cross))*3);
         const x=dx;dx+=factor*dz;dz-=factor*x;break
       }
@@ -277,10 +277,19 @@ function update(dt){
     you.a=rotate(you.a,atan2(dx,dz),1-Math.exp(-dt*18));
     you.x+=speed*dt*dx/len;you.z+=speed*dt*dz/len;limit(you);
     travel+=speed*dt;
+    if(goal){
+      let d=length2(you,goal.p);
+      if(!goal.best||d<goal.best-.08){goal.best=d;goal.last=t}
+      else if(t-goal.last>1.3)goal=null
+    }
     if(travel>step){step=travel+.54;if(you.y<.16&&!down)stepSound()}
     if(down&&(!trail.length||length2(you,trail[trail.length-1])>.18)){
       trail.push({...you,t});fx(590,130,.13,.1,0,'noise')
     }
+  }
+  if(act==='pour'||act==='pick'||act==='give'){
+    const rel=atan2(sin(you.a-yaw),cos(you.a-yaw));
+    if(abs(rel)>1.10&&!look&&!keys.has('KeyQ')&&!keys.has('KeyR'))yaw+=Math.sign(rel)*(abs(rel)-.98)*(1-Math.exp(-dt*3.1))
   }
   if(act==='hi')you.a=rotate(you.a,yaw,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
@@ -289,6 +298,7 @@ function update(dt){
   buried=clip(buried+(down?1:-1)*dt*3.4);
   while(trail.length&&t-trail[0].t>1.8)trail.shift();
   if(inside)return;
+  if(!down&&you.y<.03)limit(you);
   const d=length2(you,mate);
   mate.a=rotate(mate.a,angle(mate,you),1-Math.exp(-dt*4));
   mate.step=0;mate.y=0;
@@ -327,7 +337,7 @@ function ellipse(x,y,w,h,fill,stroke){
   if(stroke){c.lineWidth=2;c.strokeStyle=stroke;c.stroke()}
 }
 function draw(){
-  viewpoint(you);
+  viewpoint(inside?{x:you.x*clip(1-W/H*.51),z:.61}:you);
   if(inside)insideFrame();else drawField();
   if(dim>.01){
     c.fillStyle='rgba(25,27,84,'+dim*(inside?.29:.46)+')';c.fillRect(0,0,W,H);
@@ -481,9 +491,11 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){track.pause();ac?.suspend().catch(()=>{})}
   else if(ac&&!mute)audioStart()
 });
-let prev=0;
+let prev=0,slowFrames=0;
 function loop(now){
   const dt=prev?min(.16,(now-prev)/1000):0;prev=now;
+  if(!inside&&dt>.057)slowFrames++;else slowFrames=max(0,slowFrames-1);
+  if(slowFrames>14&&fidelity>.66){fidelity*=.84;resolution();slowFrames=0}
   for(let n=dt;n>0;n-=1/60)update(min(n,1/60));
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
   draw();requestAnimationFrame(loop)

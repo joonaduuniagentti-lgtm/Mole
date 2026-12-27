@@ -56,7 +56,7 @@ function model(){
   const stride=sin(travel*5.2)*move,bob=abs(stride)*.075,sway=sin(t*3)*.008;
   const air=you.y>.03, wave=act==='hi'||act==='fly',wa=wave?sin(PI*clip(elapsed/1.48)):0;
   const shut=t%4.5<.12||act==='sleep';
-  origin(you.x,you.y+bob+sway-buried*1.94,you.z,you.a);
+  place(you.x,you.y+bob+sway-buried*1.94,you.z,you.a);
   edge=1;
   if(buried>.97)return;
   for(let side of [-1,1]){
@@ -118,7 +118,7 @@ function model(){
   if(act==='pour')can(0,.74,.695,.76);
 }
 function companion(){
-  origin(mate.x,mate.y,mate.z,mate.a,.98);edge=1;
+  place(mate.x,mate.y,mate.z,mate.a,.98);edge=1;
   const n=0x826b63,face=0xc9afa1;
   for(let i of [-1,1])ball(.18*i,.075,.09+i*mate.step,.155,.078,.185,black,8);
   lathe(0,0,0,[[.07,0],[.1,.24],[.24,.47],[.46,.51],[.73,.442],[1.16,.395],[1.42,.395],[1.605,.273],[1.682,0]],n,21);
@@ -153,7 +153,7 @@ function can(x,y,z,s){
   tube([x,y+.548*s,z+.694*s],[x,y+.562*s,z+.713*s],.165*s,.017*s,0x7b98ba)
 }
 function hill(){
-  edge=2;origin(home.x,0,home.z);
+  edge=2;place(home.x,0,home.z);
   lathe(0,0,0,[[0,1.54],[.22,1.26],[.73,.95],[1.05,.65],[1.08,.479],[.83,.444],[.822,0]],0xa66940,36,(j,a,col)=>j>4?0x301b18:col);
   const R=rand(63),palette=[0x8c4a2e,0x995839,0xbc8253,0x744024,0xb87449];
   for(let i=0;i<209;i++){
@@ -169,7 +169,7 @@ function hill(){
 }
 function winged(){
   const f=.24+.91*abs(cos(t*10));
-  origin(butterfly.x,butterfly.y,butterfly.z,yaw+.3,.89);edge=1;
+  place(butterfly.x,butterfly.y,butterfly.z,yaw+.3,.89);edge=1;
   for(let i of [-1,1]){
     const u=i*cos(f),v=sin(f);
     const a=vertex(0,0,0),b=vertex(.6*u,.6*v+.17,0),d=vertex(.43*u,.43*v+.45,-.03);

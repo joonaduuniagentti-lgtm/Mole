@@ -9,15 +9,15 @@ function tint(v,k){
 function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
-let W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
+let fidelity=1,W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
 let ground,sky,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
-function origin(x=0,y=0,z=0,a=0,s=1){
+function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
 }
 function viewpoint(p){
   sn=sin(yaw);cs=cos(yaw);cp=cos(pitch);sp=sin(pitch);
   camX=p.x+sn*dist;camZ=p.z+cs*dist;camY=1.09+Math.tan(pitch)*dist;
-  cy=H*.49
+  cy=H*(inside?.633:.49)
 }
 function project(x,y,z){
   const dx=x-camX,dz=z-camZ,dy=y-camY,d=-dx*sn-dz*cs;
@@ -33,7 +33,7 @@ function groundPoint(u,v){
 function vertex(x,y,z){return project(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)}
 function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
-  const ratio=min(window.devicePixelRatio||1,1140/w,705/h);
+  const ratio=min(window.devicePixelRatio||1,1220/w,745/h)*fidelity;
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
   F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
@@ -61,7 +61,7 @@ function landscape(){
   depth.fill(0);mesh.fill(0);
   const horizon=cy-F*sp/cp;
   const low=min(H,max(0,ceil(horizon+F*.127)));
-  const start=floor((-yaw*1303.7973)+1024)-floor(W*575/F),stride=1150/F;
+  const start=floor((-yaw*4096/PI)+1024)-floor(W*575/F),stride=1150/F;
   for(let y=0;y<low;y++){
     let v=clip(floor(510-(low-y)*495/max(H*.54,low)),0,511)*2048;
     for(let x=0,i=y*W;x<W;x++,i++){
