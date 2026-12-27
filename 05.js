@@ -76,7 +76,7 @@ function objects(){
   ];
   return [
     ['pal',pal.x,pal.y-92,72,109,pal.x+112,pal.y+7],
-    ['down',homeX,489,169,94,homeX+130,574],
+    ['down',homeX,489,169,94,1060,601],
     ['water',canX+15,canY-52,98,80,canX-68,canY],
     ['garden',garden,528,115,98,canX-68,canY],
     ['berry',1890,427,169,166,1789,538],
@@ -85,7 +85,7 @@ function objects(){
   ]
 }
 function hit(x,y){
-  if(!inside&&hypot(x-bug.x,y-bug.y)<49)return 'fly';
+  if(!inside&&dim<.95&&hypot(x-bug.x,y-bug.y)<49)return 'fly';
   if(hypot(x-actor.x,(y-actor.y+85)*.65)<61*scaleAt(actor.y))return 'self';
   return objects().find(([,a,b,w,h])=>((x-a)/w)**2+((y-b)/h)**2<=1)?.[0]
 }
@@ -117,7 +117,7 @@ function wake(){
 }
 function interact(id){
   if(!id)return;
-  if(id==='self'||id==='fly'){play(id==='fly'?'fly':carry?'eat':'wave');return}
+  if(id==='self'||id==='fly'){goal=null;play(id==='fly'?'fly':carry?'eat':'wave');return}
   if(id==='pal'){actor.dir=-1;pal.dir=1;play(carry?'give':'hello');return}
   if(id==='garden'||id==='water'){play('water');return}
   if(id==='berry'){play(carry?'eat':'pick');return}
@@ -128,7 +128,7 @@ function interact(id){
 function order(id,x,y){
   if(wake())return;
   if(['self','fly'].includes(id)){
-    if(!action)interact(id);
+    if(!action){goal=null;interact(id);}
     return
   }
   const o=objects().find(v=>v[0]===id);
@@ -234,6 +234,7 @@ function update(dt){
   let aim=viewTarget();
   if(action==='out'||action==='down')aim=clamp(965,W/2,width()-W/2);
   if(action==='water')aim=clamp(1329,W/2,width()-W/2);
+  if(action==='pick')aim=clamp(1820,W/2,width()-W/2);
   if(action==='give')aim=clamp(pal.x+70,W/2,width()-W/2);
   if(action==='bed')aim=clamp(326,W/2,width()-W/2);
   cam=mix(cam,aim,1-Math.exp(-dt*(W<600?7:3.2)));

@@ -2,7 +2,7 @@
 const PI=Math.PI,TAU=PI*2,{sin,cos,abs,min,max,sqrt,hypot}=Math;
 const clamp=(n,l=0,h=1)=>max(l,min(n,h)),mix=(a,b,t)=>a+(b-a)*t;
 const ease=n=>(n=clamp(n),n*n*(3-2*n));
-const arc=n=>sin(PI*clamp(n));
+const arc=n=>n>0&&n<1?sin(PI*n):0;
 const ink='#201819',coat='#19171b',belly='#70696a',rose='#cb7771',ivory='#fff9ed';
 let c;
 const paths=new Map();
@@ -75,7 +75,7 @@ function face(p,side,lean){
       let w=5.8-side*(i===1?1.5:.2);
       local(x,y,-.04+i*.09+side*.14);
       oval(0,0,w,11.8,ivory,'#130f14',1);
-      oval(clamp((p.look??.3)*3-i*.9,-w+1.5,w-1.6),clamp(5+(p.gaze||0)*6,-5,7),2.6,5.1,'#1c151b');
+      oval(clamp((p.look??.3)*2.1-i*.52,-w+1.5,w-1.6),clamp(5+(p.gaze||0)*6,-5,7),2.6,5.1,'#1c151b');
       end()
     }
   }
@@ -120,11 +120,12 @@ function player(x,y,s,dir,p={}){
   let fx=47+9*side+reach*14,fy=-61-22*side;
   if(walking){fx=32+21*swing;fy=-68-13*abs(swing)}
   if(jump){fx=63;fy=-102}
+  if(p.sleep){fx=24;fy=-66}
   if(p.carry){fx=63;fy=-66}
-  if(p.pour!=null){fx=64;fy=-116}
+  if(p.pour!=null){fx=80+22*p.pour;fy=-122}
   if(!p.peek){
     limb(20,-79,fx,fy,10,17);
-    hand(fx,fy,side?-1:-.42,.84,-1)
+    if(p.pour==null)hand(fx,fy,side?-1:-.42,.84,-1)
   }
   line('M-37 -110 C-40 -139 -23 -155 -2 -155 C21 -156 36 -138 36 -112 C35 -89 36 -80 42 -68 C58 -34 39 -5 6 -7 C-32 -6 -51 -22 -49 -50 C-48 -69 -35 -80 -37 -110Z',coat,'#100e11',1.85);
   local(6+side*13,0,0,1-side*.33,1);
@@ -137,6 +138,7 @@ function player(x,y,s,dir,p={}){
   face(p,side,lean);
   if(!p.peek){
     let hx=-47,hy=-56,rot=.36;
+    if(p.sleep){hx=7;hy=-60;rot=-1.38}
     if(walking){
       hx=-22-swing*37;hy=-56-abs(swing)*10;
       rot=swing*1.12
