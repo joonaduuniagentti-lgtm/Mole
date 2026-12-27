@@ -24,9 +24,10 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 </style></head>
 <body>
 <main>
-<canvas tabindex="0" aria-label="Liiku nuolilla tai osoittamalla. Käännä kameraa vetämällä. Välilyönti hyppää, E toimii, X kaivaa. H näyttää kohteet."></canvas>
+<canvas tabindex="0" aria-label="Liiku nuolilla tai osoittamalla. Käännä kameraa vetämällä. Välilyönti hyppää, E toimii, X kaivaa. H näyttää kohteet. Home vie pesän luo."></canvas>
 <div id="loader">···</div>
 <nav>
+<button hidden id="return" aria-label="Kävele pesälle (Home)" title="Kävele pesälle (Home)"><svg viewBox="0 0 24 24"><path d="M2 12 12 3 22 12 M5 10v11h5v-6a2 2 0 0 1 4 0v6h5V10"/></svg></button>
 <button id="hint" aria-label="Näytä kohteet (H)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 8Q7 3 12 3C18 3 19 9 14 12Q11 13 11.6 16M11.5 20v.2" stroke-width="2.8"/></svg></button>
 <button id="sound" aria-label="Ääni (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor"/><path class="on" d="M16 9Q19 12 16 15M19 6Q25 12 19 18"/><path class="off" d="M16 9L22 15M22 9L16 15"/></svg></button>
 <button id="expand" aria-label="Koko näyttö (F)"><svg viewBox="0 0 24 24"><path d="M4 10V5H10 M14 5H20V10 M20 14V19H14 M10 19H4V14"/></svg></button>

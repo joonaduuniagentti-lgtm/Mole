@@ -1,7 +1,12 @@
 'use strict';
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
 const R=rand(2216),leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
-const ferns=[],bells=[];
+const ferns=[],bells=[],bounds=25;
+const pool={x:-.65,z:-18.5,rx:4.7,rz:3.34};
+function poolDist(x,z){
+  const u=(x-pool.x)/pool.rx,v=(z-pool.z)/pool.rz;
+  return u*u+v*v+.108*sin(x*1.35+z*.44)+.07*cos(z*2.7+x*.34)
+}
 function populate(){
   const ring=[
     [-7.55,-4.65,1.93,34],[8.6,4.7,1.75,31],[1.9,10.7,2.13,39],
@@ -44,14 +49,141 @@ function populate(){
     const a=R()*TAU,r=10+R()*7,x=r*sin(a),z=r*cos(a);
     if(clear(x,z))plants.push({x,z,h:.48+R()*.84,col:colors[floor(R()*6)],n:3,a})
   }
-  paintSoil();groundLight();paths()
+  outskirts(clear);
+  paintSoil();shore();groundLight();paths()
+}
+function outskirts(clear){
+  const rng=rand(3682);
+  for(const [x,z,r,h] of [[-19.6,-9.3,1.43,29],[21,-4,1.61,33],[-6.7,-20.4,1.47,30],[7.2,-19.2,1.31,29],[-8,19.5,1.57,34],[16.8,14.4,1.17,25]]){
+    trees.push({x,z,r,h,seed:rng()*53})
+  }
+  for(let i=0;i<27;i++){
+    const a=TAU*(i+rng()*.42)/27,d=bounds+3.4+3.1*rng();
+    if(cos(a)<-.955||i===5||i===18)continue;
+    const x=d*sin(a),z=d*cos(a);
+    trees.push({x,z,r:1.04+1.06*rng(),h:26+11*rng(),seed:64*rng()})
+  }
+  for(let i=0;i<123;i++){
+    const angle=rng()*TAU,d=14.9+rng()*12.6;
+    const px=sin(angle)*d,pz=cos(angle)*d;
+    const col=px>10&&pz>0?0xfffcdd:px< -10&&pz<0?0xc45c84:colors[floor(rng()*6)];
+    for(let j=0;j<3;j++){
+      const a=angle+j*2.36,x=px+cos(a)*rng()*1.27,z=pz+sin(a)*rng()*1.27;
+      if(poolDist(x,z)<1.21||!clear(x,z))continue;
+      if(j===0&&i%5===0)bells.push({x,z,h:1.02+.56*rng(),a});
+      else plants.push({x,z,h:.48+rng()*.68,col,n:3,a})
+    }
+  }
+  for(let i=0;i<472;i++){
+    const a=rng()*TAU,d=12+rng()*16,x=d*sin(a),z=d*cos(a);
+    if(!clear(x,z)||poolDist(x,z)<1.09)continue;
+    if(i%5===0)rocks.push({x,z,h:.035+rng()*.115});
+    else shrubs.push({x,z,h:.09+rng()*.32,a})
+  }
+  for(let i=0;i<24;i++){
+    const a=TAU*i/24,d=2.84+.19*sin(i*14);
+    shrooms.push({x:-18.8+sin(a)*d,z:5.7+cos(a)*d,h:.34+rng()*.69})
+  }
+  for(const o of trees.slice(15)){
+    const a=atan2(-o.x,-o.z),d=o.r*1.52;
+    ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),h:1.23,a})
+  }
+  for(let i=plants.length-1;i>=0;i--)if(poolDist(plants[i].x,plants[i].z)<1.13)plants.splice(i,1)
+}
+const water=new Uint32Array(512*384),pads=[],rushes=[],ripples=[];
+function shore(){
+  const R=rand(5473);
+  for(let j=0;j<384;j++)for(let i=0;i<512;i++){
+    const x=pool.x+(i-256)/44,z=pool.z+(j-192)/44;
+    const d=poolDist(x,z);
+    if(d>1.16)continue;
+    const paint=ground[(i+(j<<9))&262143];
+    const ripple=.032*sin(1.34*x+.88*z)+.045*sin(z*16+x*2)+.031*sin(29*z+x*6);
+    let col=blend(color(0x456f75),color(0x93c6c7),clip(.55+.16*sin(1.37*z)+.16*sin(x*1.6)+ripple+R()*.072));
+    col=blend(col,color(0x517f65),clip((d-.48)*1.61+ripple));
+    col=blend(col,paint,.105+R()*.074);
+    if(d>.88)col=blend(col,color(0x9ca55c),clip((d-.88)*6));
+    if(d>=1)col=blend(blend(color(0xb78d57),paint,.46),paint,clip((d-1)*6.25));
+    water[i+(j<<9)]=col
+  }
+  for(let i=0;i<120;i++){
+    const x=floor(60+R()*390),y=floor(50+R()*285),r=3+R()*18;
+    if(poolDist(pool.x+(x-256)/44,pool.z+(y-192)/44)>.72)continue;
+    for(let k=0;k<r*2;k++){
+      const index=x+floor(k-r)+((y+floor(sin(k*.19)*1.29))<<9);
+      const alpha=sin(PI*k/(r*2))*.53;
+      water[index]=blend(water[index],0xffe6f4f4,alpha);
+      water[index+512]=blend(water[index+512],0xffe6f4f4,alpha*.5)
+    }
+  }
+  for(let i=0;i<86;i++){
+    const a=TAU*i/86,x=pool.x+pool.rx*cos(a)*1.03,z=pool.z+pool.rz*sin(a)*1.03;
+    if(i%6===0&&abs(cos(a))>.52)rushes.push({x,z,a,h:.83+.76*R()});
+    if(i%3)rocks.push({x,z,h:.05+.21*R()})
+  }
+  for(const [x,z] of [[-2.85,.54],[.2,-2.14],[2.98,.09],[1.68,1.79]]){
+    for(let i=0;i<4;i++){
+      const a=i*2.15;
+      pads.push({x:pool.x+x+(i?.63:0)*cos(a),z:pool.z+z+(i?.58:0)*sin(a),h:i?.22+R()*.176:.44,a:a+R(),bloom:!i})
+    }
+  }
+}
+function riverside(){
+  for(const o of rushes){
+    if(!visible(o,1,o.h*1.4))continue;
+    place(o.x,0,o.z,o.a,o.h);
+    for(let j=0;j<3;j++){
+      const x=.21*sin(j*2.3),z=.21*cos(j*2.3),y=.82+.17*cos(j*1.6);
+      tube([x,0,z],[x*1.46,y+.22,z*1.46],.014,.009,0x474524,4);
+      tube([x*1.31,y-.16,z*1.31],[x*1.45,y+.15,z*1.45],.048,.042,0x804025,7);
+      leaf(x,0,z,j*2.3,.96,.059,0x3e713a);
+      leaf(x,0,z,j*2.3+1.4,.74,.062,0x6d8d45)
+    }
+  }
+  for(const {x,z,h,a,bloom} of pads){
+    if(!visible({x,z},.59,.48))continue;
+    place(x,.013,z,a,h);
+    const p=vertex(0,0,0);
+    for(let i=0;i<17;i++){
+      const u=i*.35,r=.91+.047*sin(i*1.7);
+      const pt=b=>vertex(sin(b)*r,.015+.027*sin(b),cos(b)*r);
+      tri(p,pt(u),pt(u+.35),tint(0x507e3d,1+.07*sin(8*u)))
+    }
+    if(!bloom)continue;
+    for(let i=0;i<10;i++)leaf(0,.035,0,i*TAU/10,i%2?.54:.44,.163,i%2?0xffefe0:0xf3b5b7);
+    ball(0,.296,0,.165,.14,.165,0xffbb33,7)
+  }
+  place()
+}
+function waterLevel(p){
+  if(inside||abs(p.z-pool.z)>4)return 0;
+  return .172*clip((1-poolDist(p.x,p.z))*3.6)
+}
+function stir(x,z){
+  if(abs(z-pool.z)>4||poolDist(x,z)>.98)return false;
+  ripples.push({x,z,t});
+  fx(420+105*sin(t*16),115,.15,.035);
+  fx(890,205,.18,.08,.026,'noise');
+  return true
+}
+function waves(){
+  place();edge=2;
+  for(const o of ripples){
+    const age=t-o.t,r=.105+.81*age,w=.036*(1-age/1.26);
+    for(let j=0;j<36;j++){
+      const a=TAU*j/36;
+      if(poolDist(o.x+r*cos(a),o.z+r*sin(a))>.96)continue;
+      const at=(d,b)=>vertex(o.x+d*cos(b),.009,o.z+d*sin(b));
+      quad(at(r,a),at(r+w,a),at(r+w,a+TAU/36),at(r,a+TAU/36),color(0xcbe5d7))
+    }
+  }
 }
 function groundLight(){
   lightMap=new Uint8Array(512*512);
   const R=rand(453);
   function dab(x,z,r,w,strength){
-    const u=x*12+256,v=z*12+256;
-    r*=12;w*=12;
+    const u=x*7+256,v=z*7+256;
+    r*=7;w*=7;
     for(let j=max(0,floor(v-w));j<min(512,v+w);j++){
       for(let i=max(0,floor(u-r));i<min(512,u+r);i++){
         const d=((i-u)/r)**2+((j-v)/w)**2;
@@ -176,7 +308,7 @@ function flowers(x,z,h,col,n,a,stage=1){
 function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
-  if(along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  if(along>38||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
   place(x,0,z);
   const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
   const mist=clip((along-11)*.014,0,.24);
@@ -263,7 +395,7 @@ function fern(o){
 function visible(p,r,h){
   const dx=p.x-camX,dz=p.z-camZ,d=-dx*sn-dz*cs;
   const far=(d+r)*cp+camY*sp;
-  if(far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F)return false;
+  if(d-r>34||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F)return false;
   return ((d+r)*sp+(h-camY)*cp)*F>=(cy-H)*far
 }
 function drawStill(){
@@ -271,6 +403,7 @@ function drawStill(){
   if(visible(home,1.8,1.36))hill();
   place();edge=2;
   for(let o of trees)tree(o);
+  if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(visible(o,1,o.h))bluebells(o);
   for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);
   for(let {x,z,h} of shrooms){
@@ -304,7 +437,7 @@ function drawField(){
     lastCamera=view
   }
   edge=2;place();
-  shade(you.x,you.z,.545,.43,.31);shade(mate.x,mate.z,.58,.47);
+  waves();shade(you.x,you.z,.545,.43,.31);shade(mate.x,mate.z,.58,.47);
   for(let o of plants)if(visible(o,o.h*.65,o.h*1.23)){
     flowers(o.x,o.z,o.h,o.col,o.n,o.a)
   }
@@ -328,10 +461,11 @@ function drawField(){
   edge=2;place();
   const crumbs=[0x865130,0xac673c,0x71442b];
   for(let o of trail){
+    if(waterLevel(o)>.02)continue;
     const s=clip((1.8-t+o.t)*1.6);
     ball(o.x,.003,o.z,.22*s,.091*s,.22*s,crumbs[0],6)
   }
-  if(buried>.01){
+  if(buried>.01&&waterLevel(you)<.02){
     for(let i=0;i<13;i++){
       const a=i*2.412,r=.32*abs(sin(i+1));
       ball(you.x+cos(a)*r,.05+(.28-r*.6+.046*cos(i+13*t))*buried,you.z+sin(a)*r,.176*buried,.14*buried,.154*buried,crumbs[i%3],7)
@@ -376,6 +510,11 @@ function select(id){
   const target=id==='pot'?{x:pot.x-.68,z:pot.z+.2}:o.p;
   goal={p:target,id,stop:id==='home'?1.67:id==='mate'?1.43:id==='pot'?.09:1.01}
 }
+function returnToClearing(){
+  if(!ready||inside||act)return;
+  notifyInput();down=false;limit(you);
+  goal={p:{x:0,z:1.55},stop:.14,id:'return'}
+}
 function use(){
   if(inside){select('exit');return}
   let choice='self',best=1.37;
@@ -388,7 +527,8 @@ function use(){
 }
 function arrive(id){
   goal=null;
-  if(id==='pot')begin('pour');
+  if(id==='return')you.a=yaw;
+  else if(id==='pot')begin('pour');
   else if(id==='home')begin('home');
   else if(id==='mate')begin(carry?'give':'hi');
   else if(id==='fruit')begin(carry?'eat':'pick')
@@ -427,11 +567,11 @@ function paths(){
   obstacles.push({...home,r:1.55});
   for(const o of trees){
     const r=o.r*1.22+.43;
-    if(hypot(o.x,o.z)<10.9+r)obstacles.push({x:o.x,z:o.z,r})
+    if(hypot(o.x,o.z)<bounds+r)obstacles.push({x:o.x,z:o.z,r})
   }
   for(const o of obstacles)for(let j=0;j<20;j++){
     const a=TAU*j/20,x=o.x+(o.r+.13)*sin(a),z=o.z+(o.r+.13)*cos(a);
-    if(hypot(x,z)<10.86&&obstacles.every(b=>hypot(x-b.x,z-b.z)>b.r+.01))nodes.push({x,z})
+    if(hypot(x,z)<bounds-.04&&obstacles.every(b=>hypot(x-b.x,z-b.z)>b.r+.01))nodes.push({x,z})
   }
 }
 function limit(p){
@@ -440,7 +580,7 @@ function limit(p){
   }
   for(let n=0;n<6;n++){
     let l=hypot(p.x,p.z);
-    if(l>10.9){p.x*=10.9/l;p.z*=10.9/l}
+    if(l>bounds){p.x*=bounds/l;p.z*=bounds/l}
     if(down&&p===you)return;
     for(let o of obstacles){
       if(o===obstacles[0]&&p===you&&p.y>.85)continue;
@@ -450,7 +590,7 @@ function limit(p){
         p.x=o.x+sin(a)*o.r;p.z=o.z+cos(a)*o.r
       }
     }
-    if(hypot(p.x,p.z)<=10.90001)break;
+    if(hypot(p.x,p.z)<=bounds+.00001)break;
     if(n===4){p.x*=.8;p.z*=.8}
   }
 }
@@ -517,13 +657,15 @@ function update(dt){
     you.x+=speed*dt*dx/len;you.z+=speed*dt*dz/len;limit(you);
     travel+=speed*dt;
     if(goal){
-      let d=length2(you,goal.p);
+      let d=length2(you,goal.route?.[0]||goal.p);
+      if(goal.wp!==goal.route?.[0]){goal.wp=goal.route?.[0];goal.best=Infinity}
       if(!goal.best||d<goal.best-.08){goal.best=d;goal.last=t}
       else if(t-goal.last>1.3)goal=null
     }
-    if(travel>step){step=travel+.54;if(you.y<.16&&!down)stepSound()}
+    if(travel>step){step=travel+.54;if(you.y<.16&&!down&&!stir(you.x,you.z))stepSound()}
     if(down&&(!trail.length||length2(you,trail[trail.length-1])>.18)){
-      trail.push({...you,t});fx(590,130,.13,.1,0,'noise')
+      if(!stir(you.x,you.z))fx(590,130,.13,.1,0,'noise');
+      trail.push({...you,t})
     }
   }
   if(act==='pour'||act==='pick'||act==='give'){
@@ -533,9 +675,10 @@ function update(dt){
   if(act==='hi')you.a=rotate(you.a,yaw,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
   vy-=dt*11;you.y+=vy*dt;
-  if(you.y<0){if(vy< -2)stepSound();you.y=0;vy=0}
+  if(you.y<0){if(vy< -2&&!stir(you.x,you.z))stepSound();you.y=0;vy=0}
   buried=clip(buried+(down?1:-1)*dt*3.4);
   while(trail.length&&t-trail[0].t>1.8)trail.shift();
+  while(ripples.length&&t-ripples[0].t>1.25)ripples.shift();
   if(inside)return;
   if(!down&&you.y<.03)limit(you);
   const d=length2(you,mate);
@@ -546,6 +689,7 @@ function update(dt){
     const dir=angle(mate,nextPoint(followRoute,mate,you));
     mate.a=rotate(mate.a,dir,1-Math.exp(-dt*12));
     mate.x+=sin(dir)*dt*2.71;mate.z+=cos(dir)*dt*2.71;limit(mate);
+    if(floor(t*4)!==floor((t-dt)*4))stir(mate.x,mate.z);
     mate.step=sin(t*12)*.122;mate.y=abs(mate.step)*.62
   }
   const near=act==='fly'?clip((2.3-elapsed)*2):0;
@@ -583,8 +727,11 @@ function draw(){
   if(inside)insideFrame();else drawField();
   if(dim>.01){
     c.fillStyle='rgba(25,27,84,'+dim*(inside?.29:.46)+')';c.fillRect(0,0,W,H);
-    if(!inside)for(let i=0;i<80;i++){
-      const p=project(9*sin(i*9.91+.2*sin(t)),1.12+sin(t*.72+3.3*i),9*cos(i*3.13+.14*sin(t*.8)));
+    if(!inside)for(let i=0;i<220;i++){
+      const radius=i<80?9:10+(i*7.37)%16;
+      const p=project(radius*sin(i*9.91+.12*sin(t)),1.12+sin(t*.72+3.3*i),radius*cos(i*9.91+.12*sin(t)));
+      const ix=floor(p[0])+W*floor(p[1]);
+      if(p[0]<0||p[0]>=W||p[1]<0||p[1]>=H||depth[ix]>p[2])continue;
       if(p[2]<0||p[2]>.85)continue;
       const r=clip(F*p[2]*.019,1,4);
       c.globalAlpha=dim*(.57+.43*sin(i+t*2));
@@ -637,6 +784,8 @@ async function expand(){
     else await document.documentElement.requestFullscreen()
   }catch{}
 }
+const returnButton=$('return');
+returnButton.onclick=returnToClearing;
 $('expand').onclick=expand;$('sound').onclick=soundToggle;$('hint').onclick=hints;
 if(!document.fullscreenEnabled)$('expand').hidden=true;
 function screenPos(e){
@@ -656,9 +805,6 @@ function walkTo(u,v){
   const id=targetAt(u,v);
   if(id){select(id);return}
   const dest=groundPoint(u,v);
-  if(hypot(dest.x,dest.z)>10.75){
-    const s=10.72/hypot(dest.x,dest.z);dest.x*=s;dest.z*=s
-  }
   limit(dest);goal={p:dest,stop:.1}
 }
 canvas.addEventListener('pointerdown',e=>{
@@ -708,7 +854,7 @@ canvas.addEventListener('wheel',e=>{
   e.preventDefault();if(!inside)dist=clip(dist+e.deltaY*.004,3.8,8.35)
 },{passive:false});
 canvas.addEventListener('dblclick',e=>{let p=screenPos(e);if(!targetAt(p.x,p.y))jump()});
-const codes=['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','KeyA','KeyS','KeyW','KeyD','ShiftLeft','ShiftRight','Space','KeyE','KeyF','Enter','KeyH','KeyM','KeyX','Escape','KeyQ','KeyR','KeyC'];
+const codes=['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','KeyA','KeyS','KeyW','KeyD','ShiftLeft','ShiftRight','Space','KeyE','KeyF','Enter','KeyH','KeyM','KeyX','Escape','Home','KeyQ','KeyR','KeyC'];
 window.addEventListener('keydown',e=>{
   if(!ready||e.altKey||e.ctrlKey||e.metaKey||!codes.includes(e.code))return;
   if(e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;
@@ -717,6 +863,7 @@ window.addEventListener('keydown',e=>{
   notifyInput();
   switch(e.code){
     case 'KeyH':hints();break;
+    case 'Home':returnToClearing();break;
     case 'KeyF':expand();break;
     case 'Space':jump();break;
     case 'KeyX':toggleDig(true);break;
@@ -739,6 +886,8 @@ function loop(now){
   if(!inside&&dt>.041)slowFrames++;else slowFrames=max(0,slowFrames-1);
   if(slowFrames>18&&fidelity>.72){fidelity*=.84;resolution();slowFrames=0}
   for(let n=dt;n>0;n-=1/60)update(min(n,1/60));
+  const hideReturn=inside||length2(you,home)<(returnButton.hidden?10:9);
+  if(returnButton.hidden!==hideReturn)returnButton.hidden=hideReturn;
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
   draw();requestAnimationFrame(loop)
 }

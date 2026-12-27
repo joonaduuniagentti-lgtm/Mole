@@ -64,7 +64,7 @@ function model(){
   const glance=inside?0:clip((5.5-length2(you,butterfly))/3)*(1-move)*(carry||act&&act!=='fly'?0:1);
   const gazeX=clip((butterfly.x-you.x)*cos(you.a)-(butterfly.z-you.z)*sin(you.a),-1,1);
   const gazeY=clip((butterfly.y-1.21)*1.44,-1,1);
-  place(you.x,you.y+bob+sway-buried*1.94,you.z,you.a);
+  place(you.x,you.y+bob+sway-buried*1.94-waterLevel(you),you.z,you.a);
   edge=1;
   if(buried>.97)return;
   for(let side of [-1,1]){
@@ -136,7 +136,7 @@ function model(){
   }
 }
 function companion(){
-  place(mate.x,mate.y,mate.z,mate.a,.98);edge=1;
+  place(mate.x,mate.y-waterLevel(mate),mate.z,mate.a,.98);edge=1;
   const n=0x826b63,face=0xc9afa1;
   for(let i of [-1,1])ball(.18*i,.075,.09+i*mate.step,.155,.078,.185,black,8);
   lathe(0,0,0,[[.07,0],[.1,.24],[.24,.47],[.46,.51],[.73,.442],[1.16,.395],[1.42,.395],[1.605,.273],[1.682,0]],n,21);

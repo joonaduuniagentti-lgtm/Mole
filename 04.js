@@ -109,8 +109,11 @@ function landscape(){
     for(let u=0,i=y*W;u<W;u++,i++,x+=incX,z+=incZ){
       const offset=(floor(x*50)&511)+((floor(z*48)&511)<<9);
       let col=ground[offset];
-      if(abs(x)<21&&abs(z)<21){
-        const shade=lightMap[(1024+floor(x*48))+((1024+floor(z*48))<<11)];
+      if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
+        col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
+      }
+      if(abs(x)<36&&abs(z)<36){
+        const shade=lightMap[(1024+floor(x*28))+((1024+floor(z*28))<<11)];
         if(shade)col=blend(col,0xff382e0d,shade/255)
       }
       if(fog)col=blend(col,0xffbbd0d5,fog);
