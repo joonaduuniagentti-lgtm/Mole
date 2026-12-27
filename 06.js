@@ -37,7 +37,7 @@ function populate(){
     let a=R()*TAU,r=1.7+R()*11;
     rocks.push({x:sin(a)*r,z:cos(a)*r,h:.025+R()*.091})
   }
-  groundLight()
+  groundLight();paths()
 }
 function groundLight(){
   lightMap=new Uint8Array(512*512);
@@ -64,7 +64,13 @@ function groundLight(){
   }
   for(let o of [...plants,...shrooms,...ferns])dab(o.x,o.z,o.h*.71,o.h*.61,72);
   for(let o of shrubs)dab(o.x,o.z,o.h*1.07,o.h*.85,72);
-  dab(home.x,home.z,2.23,2.09,143)
+  dab(home.x,home.z,2.23,2.09,143);
+  const smooth=new Uint8Array(2048*2048);
+  for(let y=0;y<2044;y++)for(let x=0;x<2044;x++){
+    let i=(x>>2)+((y>>2)<<9),s=(x&3)*.25,v=(y&3)*.25;
+    smooth[x+(y<<11)]=mix(mix(lightMap[i],lightMap[i+1],s),mix(lightMap[i+512],lightMap[i+513],s),v)
+  }
+  lightMap=smooth
 }
 function leaf(x,y,z,a,h,w,col){
   const u=sin(a),v=cos(a),dx=u*h*.62,dz=v*h*.62;
@@ -113,7 +119,7 @@ function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
-  if(along<dist+.17&&abs(side)<r*1.22+.58)return;
+  if(along<dist+.17&&abs(side)<r*1.22+.58||length2(o,you)<r*1.24)return;
   place(x,0,z);
   const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
   const mist=clip((along-11)*.014,0,.24);
@@ -198,10 +204,10 @@ function visible(p,r,h){
   const a=project(p.x,0,p.z),q=a[2];
   return q>0&&q<1.6&&a[0]>-F*q*r&&a[0]<W+F*q*r&&a[1]-F*q*h<H+36
 }
-function drawField(){
+function drawStill(){
   landscape();edge=2;place();
-  shade(you.x,you.z,.545,.43,.29);shade(mate.x,mate.z,.58,.47);
-  hill();place();edge=2;
+  if(visible(home,1.8,1.36))hill();
+  place();edge=2;
   for(let o of trees)tree(o);
   for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);
   for(let {x,z,h} of shrooms){
@@ -215,6 +221,22 @@ function drawField(){
   }
   for(let o of rocks)if(visible(o,.2,.3))ball(o.x,0,o.z,o.h*1.51,o.h*.71,o.h,0x907944,5);
   for(let o of shrubs)if(visible(o,.5,.5))for(let i=0;i<6;i++)leaf(o.x,0,o.z,o.a+2.4*i,o.h*(1+.24*sin(i)),o.h*.136,leaves[(i+2)%4]);
+}
+let frozen=null,lastCamera='';
+function drawField(){
+  const view=[W,H,F,camX,camY,camZ,yaw,pitch,dist].join(',');
+  if(view===lastCamera&&frozen){
+    pixels.set(frozen.paint);depth.set(frozen.depth);mesh.set(frozen.mesh)
+  }else{
+    drawStill();
+    if(view===lastCamera){
+      inkEdges(true);
+      frozen={paint:pixels.slice(),depth:depth.slice(),mesh:mesh.slice()}
+    }else frozen=null;
+    lastCamera=view
+  }
+  edge=2;place();
+  shade(you.x,you.z,.545,.43,.31);shade(mate.x,mate.z,.58,.47);
   for(let o of plants)if(visible(o,.7,o.h)){
     const p=project(o.x,0,o.z),k=p[2];
     let h=o.h;
@@ -330,24 +352,73 @@ function timing(dt){
   }
   if(elapsed>=({hi:1.48,pour:2.4,pick:.66,eat:.89,give:1.68,fly:2.34,sleep:1.37})[act])act=''
 }
+const obstacles=[],nodes=[];
+function paths(){
+  obstacles.push({...home,r:1.55});
+  for(const o of trees){
+    const r=o.r*1.22+.43;
+    if(hypot(o.x,o.z)<10.9+r)obstacles.push({x:o.x,z:o.z,r})
+  }
+  for(const o of obstacles)for(let j=0;j<20;j++){
+    const a=TAU*j/20,x=o.x+(o.r+.13)*sin(a),z=o.z+(o.r+.13)*cos(a);
+    if(hypot(x,z)<10.86&&obstacles.every(b=>hypot(x-b.x,z-b.z)>b.r+.01))nodes.push({x,z})
+  }
+}
 function limit(p){
   if(inside){
     p.x=clip(p.x,-2.36,2.36);p.z=clip(p.z,-.26,1.56);return
   }
-  let l=hypot(p.x,p.z);
-  if(l>10.9){p.x*=10.9/l;p.z*=10.9/l}
-  if(down)return;
-  if(p===you&&!inside&&p.y<.85){
-    const d=length2(p,home);
-    if(d<1.53&&d>.001){p.x=home.x+(p.x-home.x)*1.53/d;p.z=home.z+(p.z-home.z)*1.53/d}
-  }
-  for(let o of trees){
-    let d=length2(p,o);
-    if(d<o.r+.32&&d>.001){
-      const k=(o.r+.32)/d;p.x=o.x+(p.x-o.x)*k;p.z=o.z+(p.z-o.z)*k
+  for(let n=0;n<6;n++){
+    let l=hypot(p.x,p.z);
+    if(l>10.9){p.x*=10.9/l;p.z*=10.9/l}
+    if(down&&p===you)return;
+    for(let o of obstacles){
+      if(o===obstacles[0]&&p===you&&p.y>.85)continue;
+      let d=length2(p,o);
+      if(d<o.r){
+        const a=d>.0001?angle(o,p):atan2(-o.x,-o.z);
+        p.x=o.x+sin(a)*o.r;p.z=o.z+cos(a)*o.r
+      }
     }
+    if(hypot(p.x,p.z)<=10.90001)break;
+    if(n===4){p.x*=.8;p.z*=.8}
   }
 }
+function clearPath(a,b,skipHome){
+  const u=b.x-a.x,v=b.z-a.z,d=u*u+v*v||1;
+  for(let j=skipHome?1:0;j<obstacles.length;j++){
+    const o=obstacles[j],x=o.x-a.x,z=o.z-a.z,t=clip((u*x+v*z)/d);
+    if((x-u*t)**2+(z-v*t)**2<(o.r-.003)**2)return false
+  }
+  return true
+}
+function plan(start,end){
+  const toHouse=end===home;
+  if(clearPath(start,end,toHouse))return [];
+  const all=[end,...nodes,start],n=all.length,dist=Array(n).fill(Infinity),prev=[],open=new Set(all.keys());
+  dist[n-1]=0;
+  while(open.size){
+    let u=-1,best=Infinity;
+    for(const i of open){
+      let f=dist[i]+length2(all[i],end);
+      if(f<best){u=i;best=f}
+    }
+    if(u<=0)break;
+    open.delete(u);
+    for(const v of open){
+      let d=dist[u]+length2(all[u],all[v]);
+      if(d<dist[v]&&clearPath(all[u],all[v],toHouse)){prev[v]=u;dist[v]=d}
+    }
+  }
+  const route=[];
+  for(let i=prev[0];i<n-1;i=prev[i])route.unshift(all[i]);
+  return route
+}
+function nextPoint(route,p,dest){
+  while(route.length&&(length2(p,route[0])<.083||clearPath(p,route[1]||dest,dest===home)))route.shift();
+  return route[0]||dest
+}
+let followRoute=[],plannedAt=-1;
 function update(dt){
   t+=dt;
   if(act)timing(dt);else fade=max(0,fade-dt*2.15);
@@ -363,16 +434,10 @@ function update(dt){
   if(goal&&!act){
     const l=length2(you,goal.p);
     if(l<goal.stop+.06){arrive(goal.id)}
-    else {dx=(goal.p.x-you.x)/l;dz=(goal.p.z-you.z)/l}
-  }
-  if(goal&&!inside&&!down){
-    for(let o of [...trees,{...home,r:1.24}]){
-      let along=(o.x-you.x)*dx+(o.z-you.z)*dz;
-      let cross=(o.z-you.z)*dx-(o.x-you.x)*dz;
-      if(!(goal.id==='home'&&o.x===home.x)&&along>0&&along<min(2.4,length2(you,goal.p))&&abs(cross)<o.r+.39){
-        const factor=(cross>0?1:-1)*min(3,(o.r+.53-abs(cross))*3);
-        const x=dx;dx+=factor*dz;dz-=factor*x;break
-      }
+    else {
+      if(!goal.route)goal.route=inside||down?[]:plan(you,goal.p);
+      const wp=nextPoint(goal.route,you,goal.p),a=angle(you,wp);
+      dx=sin(a);dz=cos(a)
     }
   }
   const len=hypot(dx,dz),speed=rate*min(1,len);
@@ -407,7 +472,10 @@ function update(dt){
   mate.a=rotate(mate.a,angle(mate,you),1-Math.exp(-dt*4));
   mate.step=0;mate.y=0;
   if(following&&d>2.33&&goal?.id!=='mate'&&!act&&!down){
-    mate.x+=sin(mate.a)*dt*2.71;mate.z+=cos(mate.a)*dt*2.71;
+    if(t-plannedAt>.37){followRoute=plan(mate,you);plannedAt=t}
+    const dir=angle(mate,nextPoint(followRoute,mate,you));
+    mate.a=rotate(mate.a,dir,1-Math.exp(-dt*12));
+    mate.x+=sin(dir)*dt*2.71;mate.z+=cos(dir)*dt*2.71;limit(mate);
     mate.step=sin(t*12)*.122;mate.y=abs(mate.step)*.62
   }
   const near=act==='fly'?clip((2.3-elapsed)*2):0;
@@ -506,7 +574,7 @@ function screenPos(e){
   return {x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height}
 }
 function toggleDig(value){
-  if(inside||act||you.y>.1)return;
+  if(value&&(inside||act||you.y>.1))return;
   if(value!==down){down=value;rustle();goal=null}
 }
 function walkTo(u,v){
@@ -521,7 +589,7 @@ function walkTo(u,v){
   if(hypot(dest.x,dest.z)>10.75){
     const s=10.72/hypot(dest.x,dest.z);dest.x*=s;dest.z*=s
   }
-  goal={p:dest,stop:.1}
+  limit(dest);goal={p:dest,stop:.1}
 }
 canvas.addEventListener('pointerdown',e=>{
   if(!ready||e.button>0)return;
@@ -598,8 +666,8 @@ document.addEventListener('visibilitychange',()=>{
 let prev=0,slowFrames=0;
 function loop(now){
   const dt=prev?min(.16,(now-prev)/1000):0;prev=now;
-  if(!inside&&dt>.057)slowFrames++;else slowFrames=max(0,slowFrames-1);
-  if(slowFrames>14&&fidelity>.66){fidelity*=.84;resolution();slowFrames=0}
+  if(!inside&&dt>.041)slowFrames++;else slowFrames=max(0,slowFrames-1);
+  if(slowFrames>18&&fidelity>.72){fidelity*=.84;resolution();slowFrames=0}
   for(let n=dt;n>0;n-=1/60)update(min(n,1/60));
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
   draw();requestAnimationFrame(loop)

@@ -55,7 +55,7 @@ function prepare(){
     let u=x<256?x:511-x,v=(y&255)<128?y&127:127-(y&127);
     const i=u+v*256;
     let col=blend(a[i],b[i],.5+.25*sin(x*.073)+.24*cos(y*.078));
-    ground[x+y*512]=blend(col,color(0x697f42),.15+.09*sin(y*.05+x*.02)+.08*R())
+    ground[x+y*512]=blend(col,color(0x587e3b),.22+.081*sin(y*.05+x*.02)+.095*R())
   }
 }
 function landscape(){
@@ -84,7 +84,7 @@ function landscape(){
       const offset=(floor(x*50)&511)+((floor(z*48)&511)<<9);
       let col=ground[offset];
       if(abs(x)<21&&abs(z)<21){
-        const shade=lightMap[(256+floor(x*12))+((256+floor(z*12))<<9)];
+        const shade=lightMap[(1024+floor(x*48))+((1024+floor(z*48))<<11)];
         if(shade)col=blend(col,0xff382e0d,shade/255)
       }
       if(fog)col=blend(col,0xffbbd0d5,fog);
@@ -171,13 +171,13 @@ function shade(x,z,w,d,opacity=.24){
     const r=size*sqrt(max(0,1-((j-a[1])/ht)**2));
     for(let u=max(0,floor(a[0]-r));u<=min(W-1,a[0]+r);u++){
       let i=j*W+u;
-      if(!mesh[i])pixels[i]=blend(pixels[i],0xff132411,opacity)
+      if(!mesh[i])pixels[i]=blend(pixels[i],0xff132411,opacity*min(1,(r*r-(u-a[0])**2)/(size*size*.49)))
     }
   }
 }
-function inkEdges(){
+function inkEdges(bake=false){
   for(let i=W+1;i<pixels.length-W-1;i++){
-    if(mesh[i]===2){let v=pixels[i],n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;let f=clip((.125-depth[i])*5.8,0,.47);pixels[i]=blend(blend(v,0xffccb9a7,f),n>0?0xffefe8cf:0xff20201b,abs(n));continue}if(mesh[i]!==1)continue;
+    if(mesh[i]===2){if(bake)mesh[i]=3;let v=pixels[i],n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;let f=clip((.125-depth[i])*5.8,0,.47);pixels[i]=blend(blend(v,0xffccb9a7,f),n>0?0xffefe8cf:0xff20201b,abs(n));continue}if(mesh[i]!==1)continue;
     const q=depth[i],e=q*q*.075;
     if(q-depth[i-1]>e||q-depth[i+1]>e||q-depth[i-W]>e||q-depth[i+W]>e)pixels[i]=0xff19131c
   }
