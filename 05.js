@@ -6,7 +6,7 @@ const field=new Image(),room=new Image();
 field.src='01.webp';room.src='02.webp';
 const track=new Audio('03.mp3');
 track.loop=true;track.volume=.24;
-let ac,noise,mute=false,ready=false,show=false,quiet=0;
+let ac,noise,mute=false,ready=false,quiet=0;
 function audioStart(){
   if(!ac && window.AudioContext){
     ac=new AudioContext();
@@ -38,9 +38,9 @@ function splash(){for(let i=0;i<22;i++)fx(700+Math.random()*550,2400,.085,.014,i
 function stepSound(){fx(780,220,.13,.115,0,'noise');fx(113,64,.08,.026)}
 
 const black=0x1e1b20,skin=0xd48177,dark=0x1a1215,white=0xfffaeb;
-const you={x:0,z:1.55,y:0,a:.3},mate={x:-4.8,z:-.2,y:0,a:1},home={x:-2.22,z:-.84},pot={x:2.24,z:.4},patch={x:3.47,z:.05},fruit={x:6.7,z:-3.45};
+const you={x:0,z:1.55,y:0,a:.3},mate={x:-4.23,z:-.88,y:0,a:1},home={x:-2.22,z:-.84},pot={x:2.24,z:.4},patch={x:3.47,z:.05},fruit={x:6.7,z:-3.45};
 let t=0,travel=0,move=0,vy=0,carry=false,eaten=-10,following=false,wet=-60,inside=false,night=false,dim=0,act='',elapsed=0,buried=0,down=false;
-let shadowSeed=rand(7),butterfly={x:1.25,z:-1.6,y:2.2};
+let butterfly={x:1.25,z:-1.6,y:2.2};
 function berry(x,y,z,s){
   lathe(x,y,z,[[-.17,0],[-.12,.08],[-.02,.16],[.09,.167],[.145,.122],[.157,0]].map(([a,b])=>[a*s,b*s]),0xe53a1a,14);
   for(let i=0;i<5;i++){

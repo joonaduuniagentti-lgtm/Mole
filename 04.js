@@ -1,5 +1,5 @@
 'use strict';
-const {sin,cos,hypot,floor,max,min,abs,atan2,sqrt,PI}=Math,TAU=PI*2;
+const {ceil,sin,cos,hypot,floor,max,min,abs,atan2,sqrt,PI}=Math,TAU=PI*2;
 const clip=(x,l=0,h=1)=>max(l,min(h,x)),mix=(a,b,k)=>a+(b-a)*k;
 function rand(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
 function color(v){return (0xff000000|((v&255)<<16)|(v&65280)|(v>>>16))>>>0}
@@ -33,7 +33,7 @@ function groundPoint(u,v){
 function vertex(x,y,z){return project(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)}
 function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
-  const ratio=min(window.devicePixelRatio||1,1366/w,850/h);
+  const ratio=min(window.devicePixelRatio||1,1140/w,705/h);
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
   F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
@@ -60,8 +60,8 @@ function prepare(){
 function landscape(){
   depth.fill(0);mesh.fill(0);
   const horizon=cy-F*sp/cp;
-  const low=min(H,max(0,Math.ceil(horizon+F*.127)));
-  const start=floor((yaw*-1.03+1.4)*1024)-floor(W*540/F),stride=1080/F;
+  const low=min(H,max(0,ceil(horizon+F*.127)));
+  const start=floor((-yaw*1303.7973)+1024)-floor(W*575/F),stride=1150/F;
   for(let y=0;y<low;y++){
     let v=clip(floor(510-(low-y)*495/max(H*.54,low)),0,511)*2048;
     for(let x=0,i=y*W;x<W;x++,i++){
@@ -93,7 +93,7 @@ function tri(a,b,d,col){
   if(a[1]>b[1]){k=b;b=a;a=k}
   if(b[1]>d[1]){k=b;b=d;d=k}
   if(a[1]>b[1]){k=b;b=a;a=k}
-  const top=max(0,Math.ceil(a[1])),bot=min(H,Math.ceil(d[1]));
+  const top=max(0,ceil(a[1])),bot=min(H,ceil(d[1]));
   if(top>=bot||min(a[0],b[0],d[0])>=W||max(a[0],b[0],d[0])<0)return;
   const dh=1/(d[1]-a[1]),dx=(d[0]-a[0])*dh,dq=(d[2]-a[2])*dh;
   for(let y=top;y<bot;y++){
@@ -102,7 +102,7 @@ function tri(a,b,d,col){
     let l=a[0]+dx*(y-a[1]),r=v[0]+(w[0]-v[0])*t;
     let q=a[2]+dq*(y-a[1]),j=v[2]+(w[2]-v[2])*t;
     if(l>r){k=r;r=l;l=k;k=q;q=j;j=k}
-    const left=max(0,Math.ceil(l)),right=min(W,Math.ceil(r));
+    const left=max(0,ceil(l)),right=min(W,ceil(r));
     if(left>=right)continue;
     const step=(j-q)/(r-l);q+=step*(left-l);
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step){
@@ -134,7 +134,7 @@ const sphereCache=new Map();
 function ball(x,y,z,w,h,d,col,n=10){
   let p=sphereCache.get(n);
   if(!p){
-    p=[];for(let i=0;i<=Math.ceil(n*.55);i++){let a=PI*(i/Math.ceil(n*.55)-.5);p.push([sin(a),cos(a)])}
+    p=[];for(let i=0;i<=ceil(n*.55);i++){let a=PI*(i/ceil(n*.55)-.5);p.push([sin(a),cos(a)])}
     sphereCache.set(n,p)
   }
   lathe(x,y,z,p.map(([a,b])=>[a*h,w*b,d*b]),col,n)
@@ -170,8 +170,8 @@ function shade(x,z,w,d,opacity=.24){
 }
 function inkEdges(){
   for(let i=W+1;i<pixels.length-W-1;i++){
-    if(mesh[i]!==1)continue;
-    const q=depth[i],e=q*q*.085;
+    if(mesh[i]===2){let v=pixels[i],n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;let f=clip((.125-depth[i])*5.8,0,.47);pixels[i]=blend(blend(v,0xffccb9a7,f),n>0?0xffefe8cf:0xff20201b,abs(n));continue}if(mesh[i]!==1)continue;
+    const q=depth[i],e=q*q*.075;
     if(q-depth[i-1]>e||q-depth[i+1]>e||q-depth[i-W]>e||q-depth[i+W]>e)pixels[i]=0xff19131c
   }
 }
