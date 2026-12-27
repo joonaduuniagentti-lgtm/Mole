@@ -49,7 +49,9 @@ function pose(bend=0,tilt=0,y=.38,z=0,rigid=false){
   posing=!!(bend||tilt);leanSin=sin(bend);leanCos=cos(bend);
   tiltSin=sin(tilt);tiltCos=cos(tilt);pivotY=y;pivotZ=z;whole=rigid
 }
+let rig=null;
 function vertex(x,y,z){
+  if(rig)return rig(x,y,z);
   if(posing){
     const l=whole?1:clip((y-.11)*3.2);
     const v=y-pivotY,w=z-pivotZ,b=v*leanCos-w*leanSin,u=x;

@@ -634,6 +634,7 @@ function nextPoint(route,p,dest){
 }
 let followRoute=[],plannedAt=-1;
 function update(dt){
+  const prevX=you.x,prevZ=you.z;
   t+=dt;
   if(act)timing(dt);else fade=max(0,fade-dt*2.15);
   dim=mix(dim,night?1:0,1-Math.exp(-dt*2));
@@ -680,6 +681,7 @@ function update(dt){
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
   vy-=dt*11;you.y+=vy*dt;
   if(you.y<0){if(vy< -2&&!stir(you.x,you.z))stepSound();you.y=0;vy=0}
+  perform(dt,hypot(you.x-prevX,you.z-prevZ));
   buried=clip(buried+(down?1:-1)*dt*3.4);
   while(trail.length&&t-trail[0].t>1.8)trail.shift();
   while(ripples.length&&t-ripples[0].t>1.25)ripples.shift();
