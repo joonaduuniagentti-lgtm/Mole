@@ -13,7 +13,7 @@
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#191613}
 body{display:grid;place-items:center}
 main{width:min(100vw,230dvh);height:100dvh;max-height:215vw;position:relative;overflow:hidden}
-canvas{display:block;width:100%;height:100%;outline:none;filter:blur(.36px) saturate(.95)}
+canvas{display:block;width:100%;height:100%;outline:none}
 nav{display:flex;position:absolute;top:max(env(safe-area-inset-top),10px);right:max(env(safe-area-inset-right),12px);transition:opacity .6s;gap:2px}
 nav.quiet:not(:hover):not(:focus-within){opacity:.19}
 button{color:#fff9dd;background:none;border:0;padding:8px;cursor:pointer;width:43px;height:43px;border-radius:50%;filter:drop-shadow(0 1px 2px #2c231ed6)}
@@ -32,5 +32,5 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 <button id="expand" aria-label="Koko näyttö (F)"><svg viewBox="0 0 24 24"><path d="M4 10V5H10 M14 5H20V10 M20 14V19H14 M10 19H4V14"/></svg></button>
 </nav>
 </main>
-<script src="04.js"></script><script src="05.js"></script><script src="06.js"></script>
+<script src="04.js?v=2"></script><script src="05.js?v=2"></script><script src="06.js?v=2"></script>
 </body></html>
