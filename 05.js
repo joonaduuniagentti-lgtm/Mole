@@ -454,7 +454,7 @@ function curveArm(first,mid,end){
 }
 const handRing=n=>Array.from({length:n},(_,i)=>[cos(TAU*i/n),sin(TAU*i/n)]);
 const fingerRing=handRing(10),palmRing=handRing(16);
-function palm(hand,side,up,grip,spread,turn,twist,elbow){
+function palm(hand,side,up,grip,spread,turn,twist,elbow,shoulder){
   // Orthonormal wrist frame. Bend in the plane of the palm, then rotate the forearm.
   const dx=cos(turn),dy=sin(turn),f=cos(up),g=sin(up),c=cos(twist),s=sin(twist);
   const local=(x,y,z)=>{
@@ -462,7 +462,7 @@ function palm(hand,side,up,grip,spread,turn,twist,elbow){
     return [hand[0]+u*dx-w*dy,hand[1]+u*dy+w*dx,hand[2]+y*g+v*f]
   };
   const wrist=local(0,-.079,0);
-  curveArm([side*.302,.839,.013],elbow,wrist);
+  curveArm(shoulder,elbow,wrist);
   // Broad palm with a short, almost straight cuff. Use the same flat fill for all digits.
   const wash=color(blush);
   function skin(rings,ring=fingerRing){
@@ -518,6 +518,9 @@ function palm(hand,side,up,grip,spread,turn,twist,elbow){
       local(-side*.048,-.002,.086),local(-side*.041,-.028,.092)],.005*u,0x692f39)
   }
 }
+// Arc length of a quadratic whose control point lies on the perpendicular bisector.
+const armLength=.424;
+const arcRatio=k=>k<.0001?1:(hypot(1,k)+Math.asinh(k)/k)*.5;
 function arms(a){
   const m=motion;
   const reach=carry||act==='pour'||act==='pick'||act==='eat'||act==='give';
@@ -525,11 +528,21 @@ function arms(a){
     const wave=side<0?a.wave:0,invite=side>0?a.watch:0;
     const scratch=side>0?m.scratch:0;
     const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.walk*m.span*sin(m.phase-.19);
-    const back=max(swing,0),front=max(-swing,0);
-    let h=[side*(.499+.011*a.breath+.013*a.walk+.028*m.look),.531+.177*back+.204*front+.025*a.jiggle,.272-.143*a.walk-.494*swing-.08*back+.048*m.look];
-    let b=[side*(.444+.034*a.walk),.702+.066*back-.088*front,.117*(1-a.walk)-swing*.273-.079*a.walk-.076*side*a.swing];
-    let up=PI+.78*swing+.235*side*a.swing-.11*m.look,roll=.083*side,open=.046+.104*a.walk+.21*m.look,grip=0;
-    let twist=-side*(.59+.206*a.walk-.16*m.look);
+    // Swing from the shoulder. Keep the elbow just behind the line of the arm.
+    const shoulder=[side*.314,.92,.07];
+    const theta=.237-.091*a.walk-(.823+.135*m.run)*swing+.084*m.look;
+    const cs=cos(theta),sn=sin(theta),out=.409+.016*a.breath+.038*m.look+.058*abs(swing);
+    const fall=sqrt(1-out*out),dir=[side*out,-fall*cs,fall*sn];
+    const pole=[side*fall*.8,.8*out*cs-.6*sn,-.8*out*sn-.6*cs];
+    const bend=.264+.08*max(0,-swing),span=armLength/arcRatio(bend);
+    const wrist=shoulder.map((v,i)=>v+span*dir[i]);
+    let b=shoulder.map((v,i)=>v+.5*span*(dir[i]+bend*pole[i]));
+    const [tx,ty,tz]=wrist.map((v,i)=>v-b[i]);
+    const lag=.113+.089*side*a.swing;
+    let up=PI-atan2(tz,hypot(tx,ty))+lag,roll=atan2(tx,-ty)-side*.046;
+    let open=.049+.072*a.walk+.14*m.look,grip=.042+.032*a.walk;
+    let twist=-side*(.72+.158*a.walk-.08*m.look);
+    let h=[wrist[0]-.079*sin(roll)*cos(up),wrist[1]+.079*cos(roll)*cos(up),wrist[2]+.079*sin(up)];
     const lead=(k,end,elbow,angle,cant,fan,curl=0,rotation=0)=>{
       h=h.map((x,i)=>mix(x,end[i],k));b=b.map((x,i)=>mix(x,elbow[i],k));
       twist=mix(twist,rotation,k);up=mix(up,angle,k);roll=mix(roll,cant,k);
@@ -576,7 +589,7 @@ function arms(a){
         lead(1,target,[side*.57,top?.862:.542,.326],(top?1.356:1.49)+theta,top?.084:-.071,.025,top?1:.33,top?-1.31:PI)
       }
     }
-    palm(h,side,up,grip,open,roll,twist,b)
+    palm(h,side,up,grip,open,roll,twist,b,shoulder)
   }
 }
 
