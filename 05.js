@@ -159,10 +159,10 @@ function acting(){
   const snuffle=m.sniff*sin(15*t);
   const breath=sin(t*2.83)+.18*sin(t*5.45);
   const blink=max(m.blink,nap,ease((bite-.68)*4),ease((m.stretch-.66)*4),ease((laugh-.57)/.31),m.sniff*.84);
-  const bend=.032*walk+.088*walk*run+.428*pick+.094*give-.084*bite-.047*m.grin-.078*m.look-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
+  const bend=.032*walk+.088*walk*run+.618*pick+.173*give-.084*bite-.047*m.grin-.078*m.look-.097*m.stretch+.174*m.sniff+.049*snuffle+.093*nap;
   const bow=bend+.037*settle+.098*land+.182*buried;
   const roll=.042*swing-.041*m.lead+.013*breath-.065*wave+.058*give+.078*m.scratch-.057*m.sniff;
-  const lift=.009*breath+.022*m.look-.058*land-.021*settle+.024*jiggle+.029*air+.054*m.stretch-.034*pick+
+  const lift=.009*breath+.022*m.look-.058*land-.021*settle+.024*jiggle+.029*air+.054*m.stretch-.078*pick+
     walk*mix(.038*cos(m.phase-.26)**2,.026+.098*sin(m.phase-.04)**2,run);
   const squash=.006*breath-.064*land+.031*air+.019*m.stretch+.012*jiggle+.011*walk*sin(2*m.phase-.45);
   const glance=clip(watch+.25*m.interest);
@@ -238,8 +238,8 @@ function model(){
   region=3;features(a);
   edge=6;region=1;arms(a);edge=4;
   if(carry&&act!=='pour'){
-    const scale=1.06*(1-.49*ease((a.bite-.7)/.3));
-    berry(0,.847-.201*a.pick+.233*a.bite+.055*a.give,.657+.117*a.pick+.21*a.give-.23*a.bite,scale)
+    const fruit=fruitPose(a);
+    berry(0,fruit.y,fruit.z,fruit.scale)
   }
   if(act==='pour'){region=4;can(0,.74+.086*a.pour,.695,.76)}
   rig=null;
@@ -454,14 +454,30 @@ function curveArm(first,mid,end){
 }
 const handRing=n=>Array.from({length:n},(_,i)=>[cos(TAU*i/n),sin(TAU*i/n)]);
 const fingerRing=handRing(10),palmRing=handRing(16);
-function palm(hand,side,up,grip,spread,turn,twist,elbow,shoulder){
+function palm(hand,side,up,grip,spread,turn,twist,elbow,shoulder,hint){
   // Orthonormal wrist frame. Bend in the plane of the palm, then rotate the forearm.
   const dx=cos(turn),dy=sin(turn),f=cos(up),g=sin(up),c=cos(twist),s=sin(twist);
+  const forward=[-dy*f,dx*f,g],across=[dx,dy,0],normal=[dy*g,-dx*g,f];
+  const wrist=hand.map((v,i)=>v-.079*forward[i]);
+  if(hint){
+    elbow=bendArm(shoulder,wrist,hint);
+    // Keep a relaxed wrist even as the fingers rotate into a grip.
+    const tangent=unit(wrist.map((v,i)=>v-elbow[i]));
+    const drift=hypot(...forward.map((v,i)=>v-tangent[i]));
+    if(drift>.295){
+      const axis=unit(forward.map((v,i)=>mix(tangent[i],v,.295/drift)));
+      const bisector=unit(forward.map((v,i)=>v+axis[i]));
+      for(const row of [across,normal]){
+        const projection=2*row.reduce((sum,v,i)=>sum+v*bisector[i],0);
+        for(let i=0;i<3;i++)row[i]-=projection*bisector[i]
+      }
+      for(let i=0;i<3;i++)forward[i]=axis[i]
+    }
+  }
   const local=(x,y,z)=>{
-    const u=x*c+z*s,v=z*c-x*s,w=y*f-v*g;
-    return [hand[0]+u*dx-w*dy,hand[1]+u*dy+w*dx,hand[2]+y*g+v*f]
+    const u=x*c+z*s,v=z*c-x*s;
+    return wrist.map((w,i)=>w+forward[i]*(y+.079)+across[i]*u+normal[i]*v)
   };
-  const wrist=local(0,-.079,0);
   curveArm(shoulder,elbow,wrist);
   // Broad palm with a short, almost straight cuff. Use the same flat fill for all digits.
   const wash=color(blush);
@@ -521,6 +537,32 @@ function palm(hand,side,up,grip,spread,turn,twist,elbow,shoulder){
 // Arc length of a quadratic whose control point lies on the perpendicular bisector.
 const armLength=.424;
 const arcRatio=k=>k<.0001?1:(hypot(1,k)+Math.asinh(k)/k)*.5;
+function fruitPose(a){
+  return {
+    y:.856-.168*a.pick+.224*a.bite+.042*a.give,
+    z:.566+.014*a.pick+.085*a.give-.139*a.bite,
+    scale:1.06*(1-.49*ease((a.bite-.7)/.3))
+  }
+}
+function unit(v){
+  const n=hypot(...v)||1;
+  return v.map(x=>x/n)
+}
+// Find the bend for the requested wrist location without changing the length of the arm.
+function bendArm(shoulder,wrist,pole){
+  const chord=wrist.map((v,i)=>v-shoulder[i]),dir=unit(chord);
+  const distance=min(armLength,hypot(...chord));
+  for(let i=0;i<3;i++)wrist[i]=shoulder[i]+distance*dir[i];
+  const dot=dir.reduce((sum,v,i)=>sum+v*pole[i],0);
+  const normal=pole.map((v,i)=>v-dir[i]*dot);
+  let lo=0,hi=5;
+  for(let i=0;i<15;i++){
+    const k=(lo+hi)*.5;
+    if(distance*arcRatio(k)>armLength)hi=k;else lo=k
+  }
+  const height=.25*distance*(lo+hi)/max(.000001,hypot(...normal));
+  return shoulder.map((v,i)=>v+.5*distance*dir[i]+height*normal[i])
+}
 function arms(a){
   const m=motion;
   const reach=carry||act==='pour'||act==='pick'||act==='eat'||act==='give';
@@ -548,6 +590,8 @@ function arms(a){
       twist=mix(twist,rotation,k);up=mix(up,angle,k);roll=mix(roll,cant,k);
       open=mix(open,fan,k);grip=mix(grip,curl,k)
     };
+    const gesture=max(lift,invite,scratch,m.sniff,a.laugh,act==='pour'?1:0);
+    shoulder[0]-=side*.012*gesture;shoulder[1]-=.081*gesture;shoulder[2]-=.057*gesture;
     if(lift){
       // Raise the arm in a lateral arc. Let the wrist follow the elbow.
       const beat=wave*sin(16.6*elapsed),arc=sin(PI*lift);
@@ -564,22 +608,34 @@ function arms(a){
       h[0]+=.17*sin(PI*scratch)
     }
     if(m.sniff)lead(m.sniff,[side*.445,.556,-.073],[side*.54,.738,-.077],2.96,side*.18,.24);
+    let hint=null;
     if(a.laugh&&!a.wave){
+      const belly=[side,-.16,-.51];
+      hint=pole.map((v,i)=>mix(v,belly[i],a.laugh));
+      shoulder[2]+=.088*a.laugh;
       // Rest the hands at slightly different heights on the belly.
       lead(a.laugh,[side*.252,.65+.042*side+.028*a.jiggle,.39],[side*.57,.537,.251],
         2.71,-side*1.41,.03,.19,.19*side)
     }
     if(reach){
-      let hold=carry?1:0;
+      let hold=carry&&act!=='pour'?1:0;
       if(act==='pick')hold=ease(elapsed/.34);
-      if(act==='give')hold=1-ease((elapsed-.56)/.55);
+      if(act==='give')hold=1-ease((elapsed-.43)/.41);
       if(act==='eat')hold=1-ease((elapsed-.392)/.33);
       if(hold){
         // Cup the fruit from below. The thumbs brace its sides before the fingers close.
         const close=act==='pick'?ease((elapsed-.26)/.19):act==='give'?1-ease((elapsed-.34)/.29):1;
-        const ext=.117*a.pick+.21*a.give-.23*a.bite;
-        lead(hold,[side*(.222-.046*a.bite+.054*(1-close)),.793-.201*a.pick+.216*a.bite+.055*a.give,.644+ext],
-          [side*.57,.553-.06*a.pick+.27*a.bite,.307+.75*ext],1.019,.09*side,.06,.22+.432*close,-side*1.415)
+        const fruit=fruitPose(a);
+        const width=.242-.072*a.bite+.041*(1-close);
+        const curl=.13+.33*close+.11*a.bite;
+        const gripUp=.907+.211*a.pick-.28*a.bite+.066*a.give;
+        const gripTurn=.966+.356*a.pick+.17*a.bite;
+        const target=[side*width,fruit.y-.043-.013*a.bite,fruit.z-.01+.002*a.bite];
+        lead(hold,target,b,gripUp,side*gripTurn,.04,curl,-side*(2.25+.387*a.pick+.054*a.bite));
+        shoulder[1]-=hold*(.032+.046*a.pick-.024*a.bite);
+        shoulder[2]+=hold*(.057+.026*a.pick+.074*a.give-.113*a.bite);
+        const guide=[side*.81,-.65,-.25];
+        hint=(hint||pole).map((v,i)=>mix(v,guide[i],hold));
       }
       if(act==='pour'){
         // Track the tilted handle and the underside with opposing grips.
@@ -589,7 +645,7 @@ function arms(a){
         lead(1,target,[side*.57,top?.862:.542,.326],(top?1.356:1.49)+theta,top?.084:-.071,.025,top?1:.33,top?-1.31:PI)
       }
     }
-    palm(h,side,up,grip,open,roll,twist,b,shoulder)
+    palm(h,side,up,grip,open,roll,twist,b,shoulder,hint)
   }
 }
 
