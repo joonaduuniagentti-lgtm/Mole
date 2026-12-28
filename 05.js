@@ -214,7 +214,7 @@ function model(){
       y=1.01+h*cos(theta)-d*sin(theta);z=.71+d*cos(theta)+h*sin(theta)
     }else if(region){
       if(region===3){const u=x*cf+z*sf;z=z*cf-x*sf;x=u}
-      const w=region===1?0:region===2?ease((y-.69)/.302):1;
+      const w=region===1?0:region===2?ease((y-.888)/.202):1;
       if(w){
         const h=y-.977,Y=h*ch-z*nh,D=h*nh+z*ch;
         const u=x*ry+D*sy;
@@ -280,7 +280,7 @@ function model(){
 
 const form=[
  [.169,0],[.177,.107],[.194,.194],[.23,.281],[.29,.35],[.362,.397],
- [.451,.425],[.54,.431],[.62,.421],[.726,.398],[.834,.369],[.932,.349],
+ [.451,.425],[.54,.431],[.62,.421],[.726,.398],[.834,.369],[.888,.357],[.932,.349],[.975,.343],
  [1.029,.337],[1.14,.334],[1.249,.337],[1.337,.331],[1.405,.313],
  [1.467,.283],[1.52,.234],[1.562,.178],[1.59,.119],[1.606,.061],[1.609,0]
 ];
@@ -296,12 +296,12 @@ function coat(a,bias){
   let prev;
   // One continuous wash from belly to cheeks. The outer lobes rise to meet the eyes.
   const bib=[[.273,.015],[.28,.17],[.299,.32],[.325,.422],[.36,.512],[.409,.584],
-    [.46,.62],[.53,.633],[.612,.61],[.74,.559],[.857,.514],[.934,.497],
+    [.46,.62],[.53,.633],[.612,.61],[.74,.559],[.85,.516],[.888,.502],[.932,.497],[.975,.509],
     [1.02,.541],[1.089,.625],[1.144,.664],[1.188,.655],[1.235,.604],[1.263,.536],[1.281,.444],[1.288,.362]];
   for(let [y,angle] of bib){
     const row=[];
     for(let i=0;i<=28;i++){
-      const u=i/14-1,theta=angle*u+bias*ease((y-.275)/.857);
+      const u=i/14-1,theta=angle*u+bias*ease((y-.438)/.711);
       const dip=.07*ease((y-1.071)/.217)*(1-u*u)**2;
       const h=y-dip,r=widthAt(h)+.007;
       row.push(vertex(r*sin(theta),h,r*cos(theta)));
@@ -436,7 +436,7 @@ function feet(a){
 function curveArm(first,mid,end){
   let prev;
   for(let k=0;k<=9;k++){
-    const u=k/9,v=1-u,rad=.113+.008*v-.014*u*u;
+    const u=k/9,v=1-u,rad=.113+.008*v-.014*u*u-.036*(1-ease(u/.39));
     const P=first.map((x,j)=>v*v*x+2*v*u*mid[j]+u*u*end[j]);
     const [x,y,z]=first.map((p,j)=>v*(mid[j]-p)+u*(end[j]-mid[j]));
     const mag=hypot(x,y,z)||1,h=hypot(x,y)||1,ux=-y/h,uy=x/h;
@@ -449,7 +449,6 @@ function curveArm(first,mid,end){
     }
     prev=row
   }
-  ball(...first,.121,.121,.121,velvet,12);
   ball(...end,.094,.093,.092,velvet,10)
 }
 const handRing=n=>Array.from({length:n},(_,i)=>[cos(TAU*i/n),sin(TAU*i/n)]);
@@ -539,8 +538,8 @@ const armLength=.424;
 const arcRatio=k=>k<.0001?1:(hypot(1,k)+Math.asinh(k)/k)*.5;
 function fruitPose(a){
   return {
-    y:.856-.168*a.pick+.224*a.bite+.042*a.give,
-    z:.566+.014*a.pick+.085*a.give-.139*a.bite,
+    y:.856-.149*a.pick+.224*a.bite+.042*a.give,
+    z:.558-.012*a.pick+.034*a.give-.139*a.bite,
     scale:1.06*(1-.49*ease((a.bite-.7)/.3))
   }
 }
@@ -563,6 +562,8 @@ function bendArm(shoulder,wrist,pole){
   const height=.25*distance*(lo+hi)/max(.000001,hypot(...normal));
   return shoulder.map((v,i)=>v+.5*distance*dir[i]+height*normal[i])
 }
+// Both roots and the entire first ring lie inside the torso, below the neck.
+const shoulderRoots=[-1,1].map(side=>Object.freeze([side*.234,.882,.103]));
 function arms(a){
   const m=motion;
   const reach=carry||act==='pour'||act==='pick'||act==='eat'||act==='give';
@@ -571,12 +572,12 @@ function arms(a){
     const scratch=side>0?m.scratch:0;
     const lift=clip(wave+m.stretch+a.air*.75),swing=side*a.walk*m.span*sin(m.phase-.19);
     // Swing from the shoulder. Keep the elbow just behind the line of the arm.
-    const shoulder=[side*.314,.92,.07];
+    const shoulder=shoulderRoots[side<0?0:1];
     const theta=.237-.091*a.walk-(.823+.135*m.run)*swing+.084*m.look;
-    const cs=cos(theta),sn=sin(theta),out=.409+.016*a.breath+.038*m.look+.058*abs(swing);
+    const cs=cos(theta),sn=sin(theta),out=.513+.016*a.breath+.038*m.look+.058*abs(swing);
     const fall=sqrt(1-out*out),dir=[side*out,-fall*cs,fall*sn];
     const pole=[side*fall*.8,.8*out*cs-.6*sn,-.8*out*sn-.6*cs];
-    const bend=.264+.08*max(0,-swing),span=armLength/arcRatio(bend);
+    const bend=.336+.08*max(0,-swing),span=armLength/arcRatio(bend);
     const wrist=shoulder.map((v,i)=>v+span*dir[i]);
     let b=shoulder.map((v,i)=>v+.5*span*(dir[i]+bend*pole[i]));
     const [tx,ty,tz]=wrist.map((v,i)=>v-b[i]);
@@ -590,8 +591,6 @@ function arms(a){
       twist=mix(twist,rotation,k);up=mix(up,angle,k);roll=mix(roll,cant,k);
       open=mix(open,fan,k);grip=mix(grip,curl,k)
     };
-    const gesture=max(lift,invite,scratch,m.sniff,a.laugh,act==='pour'?1:0);
-    shoulder[0]-=side*.012*gesture;shoulder[1]-=.081*gesture;shoulder[2]-=.057*gesture;
     if(lift){
       // Raise the arm in a lateral arc. Let the wrist follow the elbow.
       const beat=wave*sin(16.6*elapsed),arc=sin(PI*lift);
@@ -612,7 +611,6 @@ function arms(a){
     if(a.laugh&&!a.wave){
       const belly=[side,-.16,-.51];
       hint=pole.map((v,i)=>mix(v,belly[i],a.laugh));
-      shoulder[2]+=.088*a.laugh;
       // Rest the hands at slightly different heights on the belly.
       lead(a.laugh,[side*.252,.65+.042*side+.028*a.jiggle,.39],[side*.57,.537,.251],
         2.71,-side*1.41,.03,.19,.19*side)
@@ -632,8 +630,6 @@ function arms(a){
         const gripTurn=.966+.356*a.pick+.17*a.bite;
         const target=[side*width,fruit.y-.043-.013*a.bite,fruit.z-.01+.002*a.bite];
         lead(hold,target,b,gripUp,side*gripTurn,.04,curl,-side*(2.25+.387*a.pick+.054*a.bite));
-        shoulder[1]-=hold*(.032+.046*a.pick-.024*a.bite);
-        shoulder[2]+=hold*(.057+.026*a.pick+.074*a.give-.113*a.bite);
         const guide=[side*.81,-.65,-.25];
         hint=(hint||pole).map((v,i)=>mix(v,guide[i],hold));
       }
