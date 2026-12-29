@@ -87,6 +87,19 @@ function advanceBoom(dt,vx=0,vz=0){
   let s=sin(actual),c=cos(actual);
   const hard=freeArm(s,c,0);
   let desired=min(freeArm(s,c,.29),freeArm(sin(want),cos(want),.29));
+  // A closing gap gives the lens no free tangent on either side. Begin
+  // folding earlier here, leaving an open single-trunk pass unchanged.
+  if(nearby.length>1){
+    let left=Infinity,right=Infinity;
+    for(const o of nearby){
+      const x=o.x-you.x,z=o.z-you.z,d=x*s+z*c;
+      if(d<=0||d>dist)continue;
+      const side=x*c-z*s,margin=abs(side)-barkRadius(o);
+      if(side<0)left=min(left,margin);else right=min(right,margin)
+    }
+    const tight=ease((1.05-max(left,right))/.37);
+    if(tight)desired=min(desired,freeArm(s,c,.29+.30*tight))
+  }
   // Anticipate a continuing orbit. Release slowly through narrow openings.
   const rate=clip(spin/max(dt,.0001),-3.6,3.6);
   if(rate||abs(b.side)>.48||abs(goal-b.side)>.28){

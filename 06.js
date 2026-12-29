@@ -18,10 +18,8 @@ function populate(){
   for(const [x,z,r,h] of ring){
     const a=atan2(-x,-z),seed=R()*57;
     trees.push({x,z,r,h,seed});
-    for(let i=0;i<5;i++){
-      const b=a-.65+.6*R(),d=r*1.41+R()*.7;
-      shrooms.push({x:x+d*sin(b),z:z+d*cos(b),h:i===0?.85:.22+R()*.42})
-    }
+    // Keep the original meadow seed independent of the new root clusters.
+    for(let i=0;i<14;i++)R();
     for(let i=0;i<6;i++){
       const b=a+.34+i*.91,d=r*1.26+R()*.62;
       ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+R()*.62})
@@ -30,12 +28,12 @@ function populate(){
   // Off-centre groves with openings towards the pond, berries and meadow.
   const pine=rand(481);
   for(const [x,z,h] of [
-    [-9.53,-8.86,27],[-6.67,-9.6,22],[-10.16,-11.72,32],
-    [7.04,-8.19,25],[9.72,-10.96,29],[5.92,-12.1,21],
-    [10.55,-1.37,24],[12.52,.61,27],[6.58,8.08,25],
-    [-3.14,9.6,29],[-4.45,12.3,23],[-10.12,.18,25],
-    [-12.64,5.67,31],[-8.37,7.15,23],[10.32,-15.5,26],
-    [-10.45,-22.44,28],[9.925,-23.82,24],[12.025,-22.05,30]
+    [-20.98,-1,22],[-5.76,-11.22,23],[-19.05,-14.47,25],
+    [7.04,-8.19,25],[19.69,-12.29,23],[5.92,-12.1,21],
+    [10.55,-1.37,24],[22.87,2.35,25],[6.58,8.08,25],
+    [-2.7,8.84,25],[-1,18,24],[-9.57,-.81,22],
+    [-19.24,8.09,26],[-14.5,18.96,24],[13.18,-20.15,25],
+    [-11.38,-21.65,24],[5.35,-23.28,23],[10.35,20.37,25]
   ]){
     trees.push({x,z,h,r:h*.025,seed:pine()*57,spruce:true})
   }
@@ -91,9 +89,10 @@ function populate(){
   shrubs.push({x:home.x+.78,z:home.z+1.37,h:.33,a:.52});
   plants.push({x:home.x+.87,z:home.z+1.39,h:.32,a:2.3,n:3,col:colors[2]});
   plants.push({x:home.x-1.46,z:home.z+.89,h:.44,a:.64,n:3,col:colors[1]});
+  rootClusters();
   for(const o of trees)if(o.spruce)growFir(o);
   treeOrder.push(...trees);
-  paintSoil();shore();groundLight();paths()
+  paintSoil();shore();plantBeds();groundLight();paths()
 }
 // Lay out small drifts with distinct heights and shared hues. Preserve open
 // ground in the clearing and on the approaches to the can and berry bush.
@@ -166,16 +165,50 @@ function outskirts(clear){
     if(i%5===0)rocks.push({x,z,h:.035+rng()*.115});
     else shrubs.push({x,z,h:.09+rng()*.32,a})
   }
-  for(let i=0;i<24;i++){
-    const a=TAU*i/24,d=2.84+.19*sin(i*14);
-    shrooms.push({x:-18.8+sin(a)*d,z:5.7+cos(a)*d,h:.34+rng()*.69})
-  }
   for(const o of trees.slice(15)){
     if(o.spruce)continue;
     const a=atan2(-o.x,-o.z),d=o.r*1.52;
     ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),h:1.23,a})
   }
   for(let i=plants.length-1;i>=0;i--)if(poolDist(plants[i].x,plants[i].z)<1.13)plants.splice(i,1)
+}
+// Use the spaces between the seven buttress roots. Choose a shoulder of
+// the trunk, away from radial paths, narrow gaps and the pond.
+function rootClusters(){
+  const rng=rand(9031);
+  for(const tree of trees){
+    if(tree.spruce||hypot(tree.x,tree.z)>23)continue;
+    const facing=angle(tree,{x:0,z:0});
+    const group=[.76+.145*rng(),.37+.10*rng(),.28+.07*rng()];
+    let best=-Infinity,chosen;
+    for(let i=0;i<7;i++){
+      const a=tree.seed+(i+.5)*TAU/7;
+      const cluster=group.map((h,k)=>{
+        const b=a+[0,.30,-.29][k],d=tree.r*1.22+[.36,.29,.19][k];
+        return {x:tree.x+d*sin(b),z:tree.z+d*cos(b),h}
+      });
+      let score=1-abs(cos(a-facing)-.48);
+      for(const m of cluster){
+        if(poolDist(m.x,m.z)<1.24||hypot(m.x,m.z)>bounds-1||
+           length2(m,fruit)<2.7||length2(m,patch)<2.4)score=-Infinity;
+        for(const other of trees)if(other!==tree){
+          const gap=length2(m,other)-1.22*other.r-.47*m.h;
+          if(gap<1.6)score=-Infinity;
+          else score-=max(0,3-gap)*.15
+        }
+      }
+      if(score>best){best=score;chosen=cluster}
+    }
+    if(chosen)shrooms.push(...chosen)
+  }
+  // Leave the cap outlines readable. In particular a fan of fern leaves
+  // used to grow straight out of the largest spotted cap.
+  for(const [bed,spread] of [[ferns,.99],[docks,.78],[bells,.61],[spires,.32],[plants,.54],[shrubs,.67]]){
+    for(let i=bed.length-1;i>=0;i--){
+      const o=bed[i];
+      if(shrooms.some(m=>length2(o,m)<.47*m.h+o.h*spread))bed.splice(i,1)
+    }
+  }
 }
 const water=new Uint32Array(512*384),pads=[],rushes=[],ripples=[];
 function shore(){
@@ -215,10 +248,115 @@ function shore(){
     }
   }
 }
+// Only roots close to a walker and stems still springing back need simulation.
+// Stiffness, reach and maximum bend are in world space, independent of view.
+const garden=[],rootGrid=new Map(),yielding=new Set();
+function plantBeds(){
+  for(let i=0;i<4;i++)garden.push({x:patch.x+cos(i*2.4)*.38,z:patch.z+sin(i*2.4)*.34,
+    h:.83+.17*sin(i),col:colors[1+i],n:4,a:i});
+  fruit.h=.96;
+  function bed(group,spread,rate,lean,cached=true){
+    for(const o of group){
+      const cell=floor(o.x/3)+32*floor(o.z/3);
+      if(!rootGrid.has(cell))rootGrid.set(cell,[]);
+      rootGrid.get(cell).push(o);
+      const seed=sin(21*o.x+7*o.z);
+      o.spring={span:o.h*spread,k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
+        x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,owner:null};
+    }
+  }
+  bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
+  bed(bells,.55,12,1.08);bed(spires,.29,13,1.12);bed(rushes,.42,11,1.04);
+  bed(pads,.86,12,.46);bed([fruit],.74,16,.68,false);
+  bed(plants,.47,17,1.16,false);bed(garden,.47,17,1.16,false)
+}
+function brushPast(walker,prevX,prevZ,radius){
+  const u=walker.x-prevX,v=walker.z-prevZ,speed=hypot(u,v);
+  const height=walker.y-waterLevel(walker);
+  const cx=floor(walker.x/3),cz=floor(walker.z/3);
+  for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
+    const roots=rootGrid.get(i+32*j);
+    if(!roots)continue;
+    for(const o of roots){
+      const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span+.16;
+      if(x*x+z*z>=reach*reach)continue;
+      const d=hypot(x,z);
+      const pressure=ease((reach-d)/(reach-.22))*
+        ease((o.h+.09-height)/min(.26,o.h+.09))*(walker===you?1-buried:1);
+      if(pressure<=b.load)continue;
+      // Remember which side of the stride took the stem. A direct hit
+      // parts the bed instead of reversing direction under the feet.
+      if(b.owner!==walker){
+        if(speed>.00001){
+          const side=(x*v-z*u)/speed;
+          const sign=abs(side)<.045?b.side:Math.sign(side);
+          b.dx=(v*sign+.34*u)/speed;b.dz=(-u*sign+.34*v)/speed
+        }else{b.dx=d?x/d:b.side;b.dz=d?z/d:0}
+        b.owner=walker
+      }else if(d>radius*.87&&speed>.00001){
+        // Carry the bend around the root on a curved pass. Suppress this
+        // correction across the centre where the radial angle is singular.
+        const turn=atan2(u*z-v*x,d*d+u*x+v*z)*ease((d-radius*.87)/.31);
+        const nx=b.dx*cos(turn)-b.dz*sin(turn);
+        b.dz=b.dx*sin(turn)+b.dz*cos(turn);b.dx=nx
+      }
+      b.load=pressure;yielding.add(o)
+    }
+  }
+}
+function sway(dt,px,pz,mx,mz){
+  brushPast(you,px,pz,.52);brushPast(mate,mx,mz,.62);
+  for(const o of yielding){
+    const b=o.spring;
+    if(!b.load)b.owner=null;
+    const k=b.k*(b.load?2.45:1),damping=b.load?.93:.61;
+    // Exact damped spring step with a gently underdamped release.
+    const a=k*damping,w=sqrt(k*k-a*a),decay=Math.exp(-a*dt);
+    const c=decay*cos(w*dt),s=decay*sin(w*dt)/w;
+    const x=b.x-b.dx*b.load,z=b.z-b.dz*b.load;
+    const dx=(c+a*s-1)*x+s*b.vx,dz=(c+a*s-1)*z+s*b.vz;
+    b.vx=(c-a*s)*b.vx-s*k*k*x;b.vz=(c-a*s)*b.vz-s*k*k*z;
+    b.x+=dx;b.z+=dz;
+    if(hypot(x,z)<.00015&&hypot(b.vx,b.vz)<.003){
+      b.x=b.dx*b.load;b.z=b.dz*b.load;b.vx=b.vz=0
+    }
+    const magnitude=hypot(b.x,b.z);
+    if(!b.load&&!magnitude)yielding.delete(o);
+    if(b.cached&&(dx||dz||!magnitude))stored=false;
+    b.load=0;
+    o.flex=magnitude?b:null;
+    if(magnitude){
+      b.nx=b.x/magnitude;b.nz=b.z/magnitude;
+      b.angle=min(1.43,b.lean*magnitude)
+    }
+  }
+}
+// Rotate around a horizontal axis through the root. The lower stem bends
+// progressively. Above the collar the same rotation carries the whole bloom.
+function bentPoint(o,x,y,z){
+  const b=o.flex;
+  if(y<=0)return project(x,y,z);
+  if(o.bloom!==undefined){
+    const sink=b.angle*o.h;
+    return project(x+b.nx*sink,max(.002,y-sink*.27),z+b.nz*sink)
+  }
+  const theta=b.angle*(.52+.48*ease(y/(o.h*.43)));
+  const u=(x-o.x)*b.nx+(z-o.z)*b.nz,c=cos(theta),s=sin(theta);
+  const shift=y*s-u*(1-c);
+  return project(x+shift*b.nx,max(y*.06,y*c-u*s),z+shift*b.nz)
+}
+function bendRig(o){
+  rig=o.flex?(x,y,z)=>bentPoint(o,ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os):null
+}
+function flowering(o,growth=1){
+  bendRig(o);
+  flowers(o.x,o.z,o.h,o.col,o.n,o.a,growth);
+  rig=null
+}
 function riverside(){
   for(const o of rushes){
     if(!visible(o,1,o.h*1.4))continue;
-    place(o.x,0,o.z,o.a,o.h);
+    place(o.x,0,o.z,o.a,o.h);bendRig(o);
     for(let j=0;j<3;j++){
       const x=.21*sin(j*2.3),z=.21*cos(j*2.3),y=.82+.17*cos(j*1.6);
       tube([x,0,z],[x*1.46,y+.22,z*1.46],.014,.009,0x474524,4);
@@ -227,9 +365,10 @@ function riverside(){
       leaf(x,0,z,j*2.3+1.4,.74,.062,0x6d8d45)
     }
   }
-  for(const {x,z,h,a,bloom} of pads){
+  for(const o of pads){
+    const {x,z,h,a,bloom}=o;
     if(!visible({x,z},.59,.48))continue;
-    place(x,.013,z,a,h);
+    place(x,.013,z,a,h);bendRig(o);
     const p=vertex(0,0,0);
     for(let i=0;i<17;i++){
       const u=i*.35,r=.91+.047*sin(i*1.7);
@@ -240,7 +379,7 @@ function riverside(){
     for(let i=0;i<10;i++)leaf(0,.035,0,i*TAU/10,i%2?.54:.44,.163,i%2?0xffefe0:0xf3b5b7);
     ball(0,.296,0,.165,.14,.165,0xffbb33,7)
   }
-  place()
+  rig=null;place()
 }
 function waterLevel(p){
   if(inside||abs(p.z-pool.z)>4)return 0;
@@ -394,7 +533,10 @@ function dock(variant){
 function bluebells(variant,near){
   const blue=[0x9197cd,0x9b85bc,0x8489c9];
   edge=12;
-  tube([0,0,0],[0,.88,0],.021,.014,0x274636);
+  // Sample the lower arc too, so side stems stay joined as the bell bows.
+  for(let i=0;i<5;i++){
+    tube([0,i*.176,0],[0,(i+1)*.176,0],.021-i*.0014,.021-(i+1)*.0014,0x274636)
+  }
   for(let i=0;i<3;i++){
     const b=2.4*i+.31*variant,v=.79-.126*i+.054*sin(variant*5+i),dx=sin(b),dz=cos(b);
     const x=dx*(.36+.029*variant),z=dz*(.36+.029*variant),y=v+.17;
@@ -498,7 +640,10 @@ function spire(o){
   for(let j=0;j<3;j++){
     const b=j*2.4+a,dx=h*.19*sin(b),dz=h*.19*cos(b),height=h*(1-j*.16);
     const tip=[x+dx,height,z+dz],base=[x,0,z];
-    reed(base,tip,.016,.009,0x4b682e);
+    if(o.flex){
+      const mid=[x+dx*.42,height*.42,z+dz*.42];
+      reed(base,mid,.016,.013,0x4b682e);reed(mid,tip,.013,.009,0x4b682e)
+    }else reed(base,tip,.016,.009,0x4b682e);
     leaf(x,0,z,b,h*.49,h*.083,0x426931);
     leaf(x,0,z,b-.82,h*.39,h*.061,0x507138);
     const q=vertex(...tip)[2],r=F*q*height;
@@ -535,9 +680,56 @@ function paintSprays(){
   }
 }
 paintSprays();
+// Separate neighbouring crowns with a small air gap. For a leaning
+// deciduous trunk, bound every bark ring (including the lobes) above the
+// roots. A half-plane contains the faces as well as their three vertices.
+function growingSpace(o,phase){
+  const planes=[];
+  for(const b of trees){
+    const d=length2(o,b);
+    if(b===o||d>o.h*.29+max(4,b.h*.29))continue;
+    let room;
+    if(b.spruce)room=(d-.14)*o.h/(o.h+b.h);
+    else{
+      let envelope=0;
+      for(const [y,r] of [[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[b.h*.66,.58],[b.h,.056]]){
+        const drift=sin(b.seed+y*.51)*.12+y*.038*cos(b.seed);
+        envelope=max(envelope,(r+.074)*b.r+drift*(o.x-b.x)/d)
+      }
+      room=d-envelope-.12
+    }
+    planes.push({x:(b.x-o.x)/d,z:(b.z-o.z)/d,room})
+  }
+  // Shorten whole sprays, preserving their taper and upturned tips.
+  // Aim the longest sprays into open sky, keeping the variation between tiers.
+  let turn=0,best=-Infinity;
+  for(let i=-48;i<=48;i++){
+    const a=PI*.5+i*PI/48+.245*cos(phase);
+    let reach=.27*o.h;
+    for(const p of planes){
+      const f=p.x*sin(a)+p.z*cos(a);
+      if(f>0)reach=min(reach,p.room/f)
+    }
+    const score=reach-.002*abs(i);
+    if(score>best){best=score;turn=i*PI/48}
+  }
+  function fit(points,start=0){
+    let scale=1;
+    for(const p of planes){
+      let reach=0;
+      for(let j=start;j<points.length;j+=3)reach=max(reach,points[j]*p.x+points[j+2]*p.z);
+      if(reach>p.room)scale=min(scale,p.room/reach)
+    }
+    if(scale<1)for(let j=start;j<points.length;j+=3){
+      points[j]*=scale;points[j+2]*=scale
+    }
+  }
+  return {fit,turn}
+}
 function growFir(o){
   const next=rand(floor(o.seed*2304)),whorls=[];
   const phase=next()*TAU,base=5.20+next()*.24,levels=Math.round((o.h-base)/1.1);
+  const {fit,turn}=growingSpace(o,phase);
   // One independent lower skirt. Keep the existing crown and its seed.
   const skirt=rand(floor(o.seed*8192)+647);
   const joint=3.91+skirt()*.15;
@@ -546,7 +738,7 @@ function growFir(o){
   // hem also closes the underside when the player looks up from the roots.
   const heart=rand(floor(o.seed*871)+391),shell=[],faces=[];
   const sides=9,rows=9;
-  const tip=(x,y,z)=>{shell.push(x,y,z);return shell.length/3-1};
+  const tip=(x,y,z)=>{shell.push(x,y,z);fit(shell,shell.length-3);return shell.length/3-1};
   const baseY=joint-.74;
   const foot=tip(0,baseY,0),top=tip(0,o.h,0);
   let prev;
@@ -574,7 +766,7 @@ function growFir(o){
     const f=lower?0:1-(1-j/levels)**1.14;
     const y=lower?joint:mix(base,o.h-.28,f)+.16*(R()-.5);
     const span=(lower?.25:.24)*o.h*(1-f)**.58*(.96+.09*R());
-    const angle=PI*.5+.22*sin(j*1.37+phase)+.245*cos(phase);
+    const angle=PI*.5+turn+.22*sin(j*1.37+phase)+.245*cos(phase);
     const points=[],strips=[],uv=[];
     function point(x,y,z,u,v){
       points.push(x,y,z);uv.push(u,v);return points.length/3-1
@@ -612,6 +804,7 @@ function growFir(o){
         pos(u,hem,v-width,under,1);
         pos(u,hem,v+width,under,1)
       }
+      fit(points,points.length-(steps+1)*9);
       strips.push(points.length/3,inks[0],inks[1],masks[0],masks[1])
     }
     const xyz=new Float32Array(points);
@@ -792,7 +985,13 @@ function stamp(shape,o,a=0,ink=2,scale=o.h){
   const {xyz,faces,screen,uv,strips}=shape;
   const dx=o.x-camX,dz=o.z-camZ,side=dx*cs-dz*sn,along=-dx*sn-dz*cs;
   const C=cos(a-viewYaw)*scale,S=sin(a-viewYaw)*scale;
-  for(let i=0,k=0;i<xyz.length;i+=3,k++){
+  if(o.flex){
+    const c=cos(a)*scale,s=sin(a)*scale;
+    for(let i=0,k=0;i<xyz.length;i+=3,k++){
+      const x=xyz[i],z=xyz[i+2];
+      screen[k]=bentPoint(o,o.x+x*c+z*s,xyz[i+1]*scale,o.z+z*c-x*s)
+    }
+  }else for(let i=0,k=0;i<xyz.length;i+=3,k++){
     const x=xyz[i],dy=xyz[i+1]*scale-camY,z=xyz[i+2];
     const d=along+x*S-z*C,q=1/(d*cp-dy*sp||1e-8),p=screen[k];
     p[0]=W*.5+(side+x*C+z*S)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
@@ -859,12 +1058,12 @@ function drawStill(){
     }
   }
   if(visible(pool,6,2.4))riverside();
-  for(let o of bells)if(visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
+  for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
     const near=project(o.x,0,o.z)[2]*F>59;
     const variant=floor(4*o.a/TAU);
     stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12)
   }
-  for(const o of ferns)if(visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
+  for(const o of ferns)if(o.flex||visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
     const near=project(o.x,0,o.z)[2]*o.h*F>61;
     stamp(template('fern'+near,()=>fern(near)),o,o.a)
   }
@@ -872,14 +1071,14 @@ function drawStill(){
   for(const o of shrooms)if(visible(o,.54*o.h,1.03*o.h)&&!behindTrunk(o,.54*o.h,1.03*o.h))stamp(cap,o);
   const stone=template('stone',()=>ball(0,0,0,1.51,.71,1,0x968156,8));
   for(const o of rocks)if(visible(o,1.56*o.h,.74*o.h)&&!behindTrunk(o,1.56*o.h,.74*o.h))stamp(stone,o);
-  for(const o of shrubs)if(visible(o,o.h*1.2,o.h)&&!behindTrunk(o,o.h*1.2,o.h))tuft(o);
-  for(const o of docks)if(visible(o,o.h,o.h)&&!behindTrunk(o,o.h,o.h)){
+  for(const o of shrubs)if(o.flex||visible(o,o.h*1.2,o.h)&&!behindTrunk(o,o.h*1.2,o.h))tuft(o);
+  for(const o of docks)if(o.flex||visible(o,o.h,o.h)&&!behindTrunk(o,o.h,o.h)){
     const variant=floor(8*o.a/TAU);
     stamp(template('dock'+variant,()=>dock(variant)),o,o.a)
   }
   landscape();
   // Translucent florets need this frame’s meadow under their fringe.
-  for(const o of spires)if(visible(o,.63*o.h,1.1*o.h))spire(o);
+  for(const o of spires)if(o.flex||visible(o,.63*o.h,1.1*o.h)){bendRig(o);spire(o);rig=null}
 }
 // Reuse the two scratch images after the distance wash. A translucent stem
 // must not write an opaque depth in front of the player. Keep all needles.
@@ -919,20 +1118,21 @@ function drawField(){
   edge=2;place();
   waves();shade(you.x,you.z,.57,.45,.32);shade(mate.x,mate.z,.615,.496);
   if(act!=='pour')shade(pot.x,pot.z,.42,.34,.35);
-  for(let o of plants)if(visible(o,o.h*.71,o.h*1.23)&&!behindTrunk(o,o.h*.71,o.h*1.23)){
-    flowers(o.x,o.z,o.h,o.col,o.n,o.a)
+  for(let o of plants)if(o.flex||visible(o,o.h*.71,o.h*1.23)&&!behindTrunk(o,o.h*.71,o.h*1.23)){
+    flowering(o)
   }
   edge=1;
   if(act!=='pour'){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
   edge=2;
   let growth=wet<0?0:clip((t-wet)*.9);
-  for(let i=0;i<4;i++)flowers(patch.x+cos(i*2.4)*.38,patch.z+sin(i*2.4)*.34,.83+.17*sin(i),colors[1+i],4,i,growth);
+  for(const o of garden)flowering(o,growth);
+  bendRig(fruit);
   for(let i=0;i<8;i++){
     const a=i*2.4;
     leaf(fruit.x,0,fruit.z,a,.95,.18,leaves[i%4]);
     if(i%2===0){edge=1;berry(fruit.x+.53*cos(a),.26,fruit.z+.53*sin(a),1.16);edge=2}
   }
-  edge=1;
+  rig=null;edge=1;
   if(act==='pour'&&elapsed>.34&&elapsed<2.1){
     for(let i=0;i<15;i++){
       const a=(i*.123+t*1.73)%1;
@@ -1047,50 +1247,83 @@ function timing(dt){
   }
   if(elapsed>=({hi:1.48,pour:2.4,pick:.77,eat:.89,give:1.68,fly:2.34,sleep:1.37})[act])act=''
 }
-const obstacles=[],nodes=[];
+const obstacles=[],nodes=[],friendGap=1.19;
+function rim(o,list,count){
+  for(let j=0;j<count;j++){
+    const a=TAU*j/count,x=o.x+(o.r+.13)*sin(a),z=o.z+(o.r+.13)*cos(a);
+    if(hypot(x,z)<bounds-.04&&obstacles.every(b=>(x-b.x)**2+(z-b.z)**2>(b.r+.01)**2))list.push({x,z})
+  }
+}
 function paths(){
   obstacles.push({...home,r:1.55});
   for(const o of trees){
     const r=o.r*1.22+.43;
     if(hypot(o.x,o.z)<bounds+r)obstacles.push({x:o.x,z:o.z,r})
   }
-  for(const o of obstacles)for(let j=0;j<20;j++){
-    const a=TAU*j/20,x=o.x+(o.r+.13)*sin(a),z=o.z+(o.r+.13)*cos(a);
-    if(hypot(x,z)<bounds-.04&&obstacles.every(b=>hypot(x-b.x,z-b.z)>b.r+.01))nodes.push({x,z})
-  }
+  for(const o of shrooms)obstacles.push({x:o.x,z:o.z,r:.55+.47*o.h,cap:true});
+  for(const o of obstacles)rim(o,nodes,o.cap?10:20);
+  mate.r=friendGap
 }
-function limit(p){
+// The input loop integrates at most 1/60 s per step. Slide on contact,
+// including when a cap shares a boundary with a tree or another cap.
+function limit(p,fromX,fromZ){
   if(inside){
     p.x=clip(p.x,-2.36,2.36);p.z=clip(p.z,-.26,1.56);return
   }
-  for(let n=0;n<6;n++){
-    let l=hypot(p.x,p.z);
-    if(l>bounds){p.x*=bounds/l;p.z*=bounds/l}
-    if(down&&p===you)return;
-    for(let o of obstacles){
-      if(o===obstacles[0]&&p===you&&p.y>.85)continue;
-      let d=length2(p,o);
-      if(d<o.r){
-        const a=d>.0001?angle(o,p):atan2(-o.x,-o.z);
-        p.x=o.x+sin(a)*o.r;p.z=o.z+cos(a)*o.r
-      }
+  const digging=down&&p===you;
+  const skip=o=>digging&&!o.cap&&o!==mate||o===obstacles[0]&&p===you&&p.y>.85;
+  const count=obstacles.length+(p===mate?0:1);
+  const x=p.x,z=p.z;
+  for(let n=0;n<12;n++){
+    let corrected=false;
+    const l=hypot(p.x,p.z);
+    if(l>bounds+1e-8){p.x*=bounds/l;p.z*=bounds/l;corrected=true}
+    for(let i=0;i<count;i++){
+      const o=obstacles[i]||mate;
+      if(skip(o))continue;
+      const dx=p.x-o.x,dz=p.z-o.z,d2=dx*dx+dz*dz;
+      if(d2>=o.r*o.r-1e-8)continue;
+      const f=o.r/sqrt(d2||1);
+      p.x=o.x+(d2?dx*f:o.r);p.z=o.z+dz*f;
+      corrected=true
     }
-    if(hypot(p.x,p.z)<=bounds+.00001)break;
-    if(n===4){p.x*=.8;p.z*=.8}
+    if(!corrected)return
+  }
+  // At a tight cusp keep the previous legal step. For a fresh click or
+  // resurfacing, search outwards for the nearest free direction.
+  if(fromX!==undefined&&legal(fromX,fromZ)){p.x=fromX;p.z=fromZ;return}
+  function legal(x,z){
+    if(x*x+z*z>bounds*bounds+1e-6)return false;
+    for(let i=0;i<count;i++){
+      const o=obstacles[i]||mate;
+      if(skip(o))continue;
+      if((x-o.x)**2+(z-o.z)**2<o.r*o.r-1e-7)return false
+    }
+    return true
+  }
+  for(let r=.02;r<9;r*=1.32)for(let k=0;k<48;k++){
+    const u=x+r*sin(TAU*k/48),v=z+r*cos(TAU*k/48);
+    if(legal(u,v)){p.x=u;p.z=v;return}
   }
 }
-function clearPath(a,b,skipHome){
+function clearPath(a,b,skipHome,avoidFriend=false){
   const u=b.x-a.x,v=b.z-a.z,d=u*u+v*v||1;
-  for(let j=skipHome?1:0;j<obstacles.length;j++){
-    const o=obstacles[j],x=o.x-a.x,z=o.z-a.z,t=clip((u*x+v*z)/d);
+  for(let j=skipHome?1:0;j<obstacles.length+(avoidFriend?1:0);j++){
+    const o=obstacles[j]||mate,x=o.x-a.x,z=o.z-a.z,t=clip((u*x+v*z)/d);
     if((x-u*t)**2+(z-v*t)**2<(o.r-.003)**2)return false
   }
   return true
 }
 function plan(start,end){
-  const toHouse=end===home;
-  if(clearPath(start,end,toHouse))return [];
-  const all=[end,...nodes,start],n=all.length,dist=Array(n).fill(Infinity),prev=[],open=new Set(all.keys());
+  const toHouse=end===home,avoid=start===you&&end!==mate;
+  if(clearPath(start,end,toHouse,avoid))return [];
+  // A following friend can stand on a destination for a moment. Do not
+  // search the entire graph for an unreachable point while it moves off.
+  if(avoid&&length2(end,mate)<friendGap-.003)return [];
+  const all=[end,...nodes];
+  if(avoid)rim(mate,all,16);
+  all.push(start);
+  const n=all.length,dist=Array(n).fill(Infinity),prev=[],open=new Set(all.keys());
   dist[n-1]=0;
   while(open.size){
     let u=-1,best=Infinity;
@@ -1102,7 +1335,7 @@ function plan(start,end){
     open.delete(u);
     for(const v of open){
       let d=dist[u]+length2(all[u],all[v]);
-      if(d<dist[v]&&clearPath(all[u],all[v],toHouse)){prev[v]=u;dist[v]=d}
+      if(d<dist[v]&&clearPath(all[u],all[v],toHouse,avoid)){prev[v]=u;dist[v]=d}
     }
   }
   const route=[];
@@ -1110,7 +1343,7 @@ function plan(start,end){
   return route
 }
 function nextPoint(route,p,dest){
-  while(route.length&&(length2(p,route[0])<.083||clearPath(p,route[1]||dest,dest===home)))route.shift();
+  while(route.length&&(length2(p,route[0])<.083||clearPath(p,route[1]||dest,dest===home,p===you&&dest!==mate)))route.shift();
   return route[0]||dest
 }
 // Inputs carry the unconsumed distance, so the final angle is independent of
@@ -1146,6 +1379,23 @@ function advanceCamera(dt,turn){
     if(abs(dist-zoomGoal)<.0015){dist=zoomGoal;zoomGoal=null}
   }
 }
+// A companion resting on the watering spot or return point must leave
+// room for the action. Pick a clear side once, without chasing the player
+// back across the destination. The normal stride animates the sidestep.
+function makeRoom(dest){
+  const u=you.x-dest.x,v=you.z-dest.z,l=u*u+v*v||1;
+  let best=Infinity,spot=null;
+  for(let i=0;i<24;i++){
+    const a=TAU*i/24,x=1.62*sin(a),z=1.62*cos(a),k=clip((x*u+z*v)/l);
+    const q={x:dest.x+x,z:dest.z+z};
+    if(hypot(q.x,q.z)>bounds-.05||hypot(x-u*k,z-v*k)<1.38||!clearPath(mate,q))continue;
+    const dx=q.x-mate.x,dz=q.z-mate.z;
+    if(dx*(you.x-mate.x)+dz*(you.z-mate.z)>0)continue;
+    const score=length2(q,mate)+.4*abs(x*u+z*v)/sqrt(l);
+    if(score<best){best=score;spot=q}
+  }
+  return spot
+}
 let followRoute=[],plannedAt=-1;
 function update(dt){
   const prevX=you.x,prevZ=you.z;
@@ -1164,7 +1414,10 @@ function update(dt){
     const l=length2(you,goal.p);
     if(l<goal.stop+.06){arrive(goal.id)}
     else {
-      if(!goal.route)goal.route=inside||down?[]:plan(you,goal.p);
+      if(!goal.route||following&&t-goal.planned>.34&&!inside&&!down&&
+         !clearPath(you,goal.route[0]||goal.p,goal.p===home,goal.p!==mate)){
+        goal.planned=t;goal.route=inside||down?[]:plan(you,goal.p)
+      }
       const wp=nextPoint(goal.route,you,goal.p),a=angle(you,wp);
       dx=sin(a);dz=cos(a)
     }
@@ -1173,8 +1426,10 @@ function update(dt){
   moving=len>.06&&!act;
   if(moving){
     you.a=rotate(you.a,atan2(dx,dz),1-Math.exp(-dt*18));
-    you.x+=speed*dt*dx/len;you.z+=speed*dt*dz/len;limit(you);
-    travel+=speed*dt;
+    you.x+=speed*dt*dx/len;you.z+=speed*dt*dz/len;limit(you,prevX,prevZ);
+    const stride=hypot(you.x-prevX,you.z-prevZ);
+    moving=stride>.0001;
+    travel+=stride;
     if(goal){
       let d=length2(you,goal.route?.[0]||goal.p);
       if(goal.wp!==goal.route?.[0]){goal.wp=goal.route?.[0];goal.best=Infinity}
@@ -1205,12 +1460,23 @@ function update(dt){
   const d=length2(you,mate);
   const mx=mate.x,mz=mate.z;
   let heading=angle(mate,you);
-  if(following&&d>2.33&&goal?.id!=='mate'&&!act&&!down){
-    if(t-plannedAt>.37){followRoute=plan(mate,you);plannedAt=t}
-    const dir=angle(mate,nextPoint(followRoute,mate,you));
-    heading=dir;
-    mate.x+=sin(dir)*dt*2.71;mate.z+=cos(dir)*dt*2.71;limit(mate);
-    if(floor(t*4)!==floor((t-dt)*4))stir(mate.x,mate.z);
+  if(following&&goal?.id!=='mate'&&!act&&!down){
+    if(goal&&!goal.aside&&length2(mate,goal.p)<friendGap+.09)goal.aside=makeRoom(goal.p);
+    let next;
+    if(goal?.aside){
+      if(length2(mate,goal.aside)>.044)next=goal.aside;
+      plannedAt=-1
+    }else if(d>2.33){
+      if(t-plannedAt>.37){followRoute=plan(mate,you);plannedAt=t}
+      next=nextPoint(followRoute,mate,you)
+    }
+    if(next){
+      heading=angle(mate,next);
+      const step=min(dt*2.71,length2(mate,next));
+      mate.x+=sin(heading)*step;mate.z+=cos(heading)*step;limit(mate,mx,mz);
+      if(length2(you,mate)<friendGap){mate.x=mx;mate.z=mz}
+      if(floor(t*4)!==floor((t-dt)*4))stir(mate.x,mate.z)
+    }
   }
   const stride=hypot(mate.x-mx,mate.z-mz),walking=stride>.0001;
   mate.phase=(mate.phase+stride/friendStride)%1;
@@ -1221,6 +1487,7 @@ function update(dt){
   mate.lead=approach(mate.lead,sin(heading-mate.a),10);
   mate.near=approach(mate.near,ease((4.6-d)/2),8);
   mate.up=approach(mate.up,mate.near*ease(you.y/.93),9);
+  sway(dt,prevX,prevZ,mx,mz);
   const near=act==='fly'?clip((2.3-elapsed)*2):0;
   const bx=mix(2.1+3.9*sin(t*.51),you.x+.67*sin(you.a),near);
   const bz=mix(-1.6+1.6*sin(.82*t),you.z+.67*cos(you.a),near);
