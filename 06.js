@@ -879,98 +879,6 @@ function drawStill(){
   // Translucent florets need this frame’s meadow under their fringe.
   for(const o of spires)if(visible(o,.63*o.h,1.1*o.h))spire(o);
 }
-// The viewport, projection used by input, and the cel layer keep their full size.
-// Only rerasterize the background at a lower density on expensive camera moves.
-let scenicScale=1,plate=null,qualityCost=0,settled=0,motionFrames=0,cruise=1,slowStart=false;
-function setScenicScale(value){scenicScale=clip(value,.5,1)}
-function tuneScene(cost,moved){
-  if(inside||!moved){
-    motionFrames=0;
-    if(++settled===3)setScenicScale(1);
-    return
-  }
-  settled=0;
-  if(motionFrames===0)slowStart=cost>72;
-  qualityCost=mix(qualityCost||cost,min(cost,180),.32);
-  // On a slow device avoid spending the whole first drag waiting for detail
-  // changes. Two expensive frames in a row are enough to enter motion detail.
-  if(++motionFrames<4){
-    if(motionFrames===2&&slowStart&&cost>72){
-      setScenicScale(.5);cruise=.5;motionFrames=0
-    }
-    return
-  }
-  motionFrames=0;
-  // Hysteresis keeps isolated slow frames and camera pauses from causing oscillation.
-  if(qualityCost>43&&scenicScale>.5)setScenicScale(scenicScale>.76?.74:.5);
-  else if(qualityCost<22&&scenicScale<1)setScenicScale(scenicScale<.7?.74:1);
-  cruise=scenicScale
-}
-function makePlate(w,h){
-  const n=w*h;
-  return {w,h,pixels:new Uint32Array(n),depth:new Float32Array(n),mesh:new Uint8Array(n),
-    distant:new Uint32Array(n),row:new Uint32Array(W),next:new Uint32Array(W)}
-}
-// Special case for exact 2:1 scaling. Quarter-pixel phases distribute the
-// footprint symmetrically instead of holding a row of unsmoothed samples.
-function doublePlate(src){
-  const {w,h,pixels:paint,depth:z,mesh:m}=src;
-  let a=src.row,b=src.next;
-  function expand(row,y){
-    for(let i=y*w,end=i+w,x=0;i<end;i++,x+=2){
-      const value=paint[i];
-      row[x]=x?lerp8(value,paint[i-1],64):value;
-      row[x+1]=i+1<end?lerp8(value,paint[i+1],64):value
-    }
-  }
-  expand(a,0);
-  for(let y=0;y<h;y++){
-    const j0=y*2*W,j1=j0+W;
-    if(!y)pixels.set(a,0);
-    if(y+1<h)expand(b,y+1);
-    else b=a;
-    for(let x=0,j=y*w;x<W;x+=2,j++){
-      const i=j0+x,k=j1+x;
-      const d=z[j],id=m[j];
-      depth[i]=depth[i+1]=depth[k]=depth[k+1]=d;
-      mesh[i]=mesh[i+1]=mesh[k]=mesh[k+1]=id;
-      pixels[k]=lerp8(a[x],b[x],64);pixels[k+1]=lerp8(a[x+1],b[x+1],64);
-      if(y+1<h){
-        pixels[k+W]=lerp8(b[x],a[x],64);
-        pixels[k+W+1]=lerp8(b[x+1],a[x+1],64)
-      }
-    }
-    const tmp=a;a=b;b=tmp
-  }
-}
-function magnify(src){
-  if(src.w*2===W&&src.h*2===H){doublePlate(src);return}
-  // Interpolate paint only. An interpolated reciprocal depth would invent surfaces
-  // in front of arms, through flower stems and at the edge of a trunk.
-  const {w,h,pixels:paint,depth:z,mesh:m}=src;
-  const dx=w/W,dy=h/H;
-  let row=src.row,next=src.next,previous=-2;
-  function expand(dest,y){
-    const base=y*w;
-    for(let i=0;i<W;i++){
-      const u=i*dx,k=u|0,a=base+k;
-      dest[i]=lerp8(paint[a],paint[k<w-1?a+1:a],((u-k)*256)|0)
-    }
-  }
-  for(let y=0;y<H;y++){
-    const v=y*dy,k=v|0,t=((v-k)*256)|0;
-    if(k!==previous){
-      if(k===previous+1){const tmp=row;row=next;next=tmp}
-      else expand(row,k);
-      expand(next,min(k+1,h-1));previous=k
-    }
-    const base=min((v+.5)|0,h-1)*w;
-    for(let x=0,i=y*W;x<W;x++,i++){
-      const j=base+min((x*dx+.5)|0,w-1);
-      pixels[i]=lerp8(row[x],next[x],t);depth[i]=z[j];mesh[i]=m[j]
-    }
-  }
-}
 // Reuse the two scratch images after the distance wash. A translucent stem
 // must not write an opaque depth in front of the player. Keep all needles.
 const veiled=[];
@@ -990,34 +898,21 @@ function staticPass(){
   glazeBark=0;depth=z;
   for(let i=0;i<mesh.length;i++)if(mesh[i]>=6)mesh[i]=3
 }
-function drawScenery(){
-  if(scenicScale===1){
-    staticPass();soften(true);return
-  }
-  const w=Math.round(W*scenicScale),h=Math.round(H*scenicScale);
-  if(!plate||plate.w!==w||plate.h!==h||plate.row.length!==W)plate=makePlate(w,h);
-  const target={W,H,F,cy,pixels,depth,mesh,distancePaint};
-  W=w;H=h;F*=h/target.H;cy*=h/target.H;
-  pixels=plate.pixels;depth=plate.depth;mesh=plate.mesh;distancePaint=plate.distant;
-  staticPass();
-  ({W,H,F,cy,pixels,depth,mesh,distancePaint}=target);
-  magnify(plate)
-}
-let frozen=null,lastCamera='',stored=false,changedView=false;
+// The scenery, depth and animated layers always use the same pixel grid.
+// A stopped camera reuses its last full-detail background immediately.
+let frozen=null,lastCamera='',stored=false;
 function drawField(){
   const view=[W,H,F,camX,camY,camZ,viewYaw,sp,reach,cy].join(',');
-  changedView=view!==lastCamera;
-  if(changedView&&settled>=3&&cruise<1)setScenicScale(cruise);
-  if(!changedView&&stored&&frozen.scale===scenicScale){
+  if(stored&&view===lastCamera){
     pixels.set(frozen.paint);depth.set(frozen.depth);mesh.set(frozen.mesh)
   }else{
-    drawScenery();
+    staticPass();soften(true);
     if(!frozen||frozen.paint.length!==pixels.length){
       frozen={paint:pixels.slice(),depth:depth.slice(),mesh:mesh.slice()}
     }else{
       frozen.paint.set(pixels);frozen.depth.set(depth);frozen.mesh.set(mesh)
     }
-    frozen.scale=scenicScale;stored=true;lastCamera=view
+    stored=true;lastCamera=view
   }
   edge=2;place();
   waves();shade(you.x,you.z,.57,.45,.32);shade(mate.x,mate.z,.58,.47);
@@ -1523,8 +1418,7 @@ function loop(now){
   const hideReturn=inside||length2(you,home)<(returnButton.hidden?10:9);
   if(returnButton.hidden!==hideReturn)returnButton.hidden=hideReturn;
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
-  const start=performance.now();draw();
-  tuneScene(performance.now()-start,changedView);requestAnimationFrame(loop)
+  draw();requestAnimationFrame(loop)
 }
 Promise.all([field.decode(),room.decode(),horizonArt.decode()]).then(()=>{
   prepare();resolution();populate();ready=true;viewpoint(you);

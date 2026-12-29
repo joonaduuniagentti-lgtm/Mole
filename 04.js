@@ -361,12 +361,13 @@ function prepare(){
   paper();ground=meadow();
   middleGrass=reducePaint(ground,512);farGrass=reducePaint(middleGrass,256)
 }
+let skyColumns;
 function landscape(){
-
   const horizon=cy-F*sp/cp;
   const low=clip(ceil(horizon+F*camY/(21*cp*cp)),0,H);
   const start=1024-viewYaw*2048/PI;
-  const uMap=new Int32Array(W);
+  if(!skyColumns||skyColumns.length!==W)skyColumns=new Int32Array(W);
+  const uMap=skyColumns;
   for(let x=0;x<W;x++){
     let u=floor(start+Math.atan((x-W*.5)*cp/F)*2048/PI)&4095;
     uMap[x]=u>=2048?4095-u:u
@@ -533,9 +534,10 @@ function inkEdges(bake=false){
     const u0=(.22*height-forward*(sn+.38*cs))*76-(y*W+W*.5)*du;
     const v0=(height+forward*(.58*cs-.22*sn))*76-(y*W+W*.5)*dv;
     for(let i=y*W+pad,end=(y+1)*W-pad;i<end;i++){
-      if(!bake&&(i&3)===0&&i+3<end){
+      // Skip groups of four untouched background samples in the full-size pass.
+      if((i&3)===0&&i+3<end){
         const bits=meshWords[i>>>2];
-        if(!((bits^(bits>>>1))&0x01010101)){i+=3;continue}
+        if(bake ? bits===0 : !((bits^(bits>>>1))&0x01010101)){i+=3;continue}
       }
       const id=mesh[i];
       if(!id||id===3||id===4)continue;
@@ -545,7 +547,7 @@ function inkEdges(bake=false){
         const e=q*q*(id===12?.08:.094);
         const gap=q-min(i>y*W?depth[i-1]:q,i+1<end+pad?depth[i+1]:q,
           y>0?depth[i-W]:q,y+1<H?depth[i+W]:q);
-        if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?floor(185*scenicScale):218);
+        if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?185:218);
         if(id===1){
           // Close the contact line at the feet and the base of grounded props.
           if(gap<=e){
@@ -559,7 +561,7 @@ function inkEdges(bake=false){
       }
       if(bake)mesh[i]=3;
       const d=1/q;
-      if(id===5){
+      if(id===5&&d<23){
         // Two scales of broken pigment along the bough, in world space.
         const U=offsetU+(u0+i*du)*d,V=offsetV+(v0+i*dv)*d;
         const mark=fibre[(floor(U*.52)&255)+((floor(V*1.14)&255)<<8)]+
@@ -588,9 +590,10 @@ function soften(background){
   proof.set(pixels);
   for(let y=1;y<H-1;y++){
     for(let i=y*W+1,end=i+W-2;i<end;i++){
-      if(!background&&(i&3)===0&&i+3<end){
+      // Skip groups of four untouched background samples in the full-size pass.
+      if((i&3)===0&&i+3<end){
         const bits=meshWords[i>>>2];
-        if(!((bits^(bits>>>1))&0x05050505)){i+=3;continue}
+        if(background ? bits===0 : !((bits^(bits>>>1))&0x05050505)){i+=3;continue}
       }
       const id=mesh[i];
       if(background){if(id!==3)continue}
