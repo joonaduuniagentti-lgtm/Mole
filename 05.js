@@ -183,7 +183,7 @@ function model(){
   const a=acting(),m=motion;
   const base=you.y-waterLevel(you)-buried*1.94;
   const [cx,mid,q]=project(you.x,base+.91,you.z);
-  const xSpread=F*q*(act==='pour'?2.03:1.55),ySpread=F*q*1.61;
+  const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*1.47;
   const x0=max(0,floor(cx-xSpread)),x1=min(W,ceil(cx+xSpread));
   const y0=max(0,floor(mid-ySpread)),y1=min(H,ceil(mid+ySpread));
   if(x1<=x0||y1<=y0)return;
@@ -195,7 +195,7 @@ function model(){
     paintLayer={pixels:new Uint32Array(size),mesh:new Uint8Array(size),depth:new Float32Array(size)}
   }
   pixels=paintLayer.pixels;mesh=paintLayer.mesh;depth=paintLayer.depth;
-  depth.fill(0,0,len);
+  depth.fill(0,0,min(depth.length,len+2*W));
   const py=2*(cy-y0)+.5,px=scene.W-2*x0+.5,mag=2*F;
   const turn=you.a-yaw,ca=cos(turn),sa=sin(turn);
   const right=(you.x-camX)*cs-(you.z-camZ)*sn;
@@ -253,6 +253,16 @@ function model(){
     for(let i=y*W+x0,end=y*W+x1;i<end;i++,j+=2){
       const front=depth[i],q0=zbuf[j],q1=zbuf[j+1],q2=zbuf[j+stride],q3=zbuf[j+stride+1];
       if(q0<=front&&q1<=front&&q2<=front&&q3<=front)continue;
+      // Resolve uniform interiors without testing four subpixels for ink.
+      if(q0>front&&q1>front&&q2>front&&q3>front&&part[j]===4&&
+        paint[j]===paint[j+1]&&paint[j]===paint[j+stride]&&paint[j]===paint[j+stride+1]&&
+        (paint[j]&255)<145){
+        const near=max(q0,q1,q2,q3),lo=near-near*near*.068;
+        if(min(zbuf[j-1],zbuf[j+2],zbuf[j-stride],zbuf[j-stride+1],
+          zbuf[j+stride-1],zbuf[j+stride+2],zbuf[j+2*stride],zbuf[j+2*stride+1])>lo){
+          pixels[i]=paint[j];depth[i]=near;mesh[i]=4;continue
+        }
+      }
       let v=pixels[i],r=0,g=0,b=0;
       for(let k=0;k<4;k++){
         const p=j+(k>>1)*stride+(k&1),q=zbuf[p];

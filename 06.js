@@ -63,8 +63,52 @@ function populate(){
     if(clear(x,z)&&poolDist(x,z)>1.1&&hypot(x,z-1.55)>.72)shrubs.push({x,z,h:.073+brush()*.15,a})
   }
   shrubs=shrubs.filter(o=>poolDist(o.x,o.z)>1.02&&length2(o,home)>1.48&&hypot(o.x,o.z-1.55)>.61);
+  botany(clear);
   treeOrder.push(...trees);
   paintSoil();shore();groundLight();paths()
+}
+// Lay out small drifts with distinct heights and shared hues. Preserve open
+// ground in the clearing and on the approaches to the can and berry bush.
+const spires=[];
+function botany(clear){
+  const next=rand(57197);
+  const free=(x,z)=>clear(x,z)&&poolDist(x,z)>1.18&&hypot(x-pot.x,z-pot.z)>1.12&&
+    hypot(x-fruit.x,z-fruit.z)>1.26&&!(abs(x)<1.9&&z>0&&z<7);
+  for(const [x,z,h] of [[-4.95,-1.62,1.66],[3.86,-2.36,1.49],[-4.5,-8.7,1.85],
+      [3.47,6.6,1.41],[-3.63,-14.5,1.52],[3.78,-14.1,1.37],[-2.8,-22.3,1.6]]){
+    spires.push({x,z,h,a:next()*TAU})
+  }
+  for(const [x,z,h,a] of [[-2.27,3.55,.72,1.7],[2.28,3.5,.83,-1.58],
+      [-3.34,-2.17,1.06,2.4],[2.07,-14.86,.69,.8]]){
+    ferns.push({x,z,h,a})
+  }
+  const drift=wash(16,785);
+  for(const o of plants){
+    const patch=drift(o.x*.32,o.z*.32);
+    if(abs(patch)>.15&&next()<.7)o.col=patch>0?colors[1]:colors[4];
+    o.h*=.88+.23*next();
+    o.n=next()<.28?2:o.n;
+    o.a+=next()*1.93;
+    if(next()<.12&&free(o.x,o.z)&&hypot(o.x,o.z)>7)spires.push({...o,h:o.h*1.52})
+  }
+  for(const o of shrubs){
+    const n=drift(o.x*.52,o.z*.52);
+    o.h*=.96+.62*n;
+    o.a+=3.1*next()
+  }
+  for(let i=0;i<93;i++){
+    const a=next()*TAU,r=3.65+next()*17,x=r*sin(a),z=r*cos(a);
+    if(!free(x,z))continue;
+    const h=.29+next()*.41;
+    for(let j=0;j<4;j++){
+      const b=j*2.39+a,k=.21*sqrt(j),X=x+k*cos(b),Z=z+k*sin(b);
+      if(free(X,Z))shrubs.push({x:X,z:Z,h:h*(1-.18*j),a:a+j*.37})
+    }
+  }
+  for(const [x,z,h,a] of [[-2.2,2.97,.47,1.2],[2.12,3,.54,4.6],[-2.98,1.65,.53,5.2],
+      [3.52,-.72,.59,2],[-1.96,-14.5,.53,2.1],[2.23,-14.47,.66,4.7]]){
+    shrubs.push({x,z,h,a})
+  }
 }
 function outskirts(clear){
   const rng=rand(3682);
@@ -215,7 +259,7 @@ function groundLight(){
       dab(x+d*sin(angle)-.74,z+d*cos(angle)+.19,.25+R()*.92,.28+R()*.81,R()<.37?-52:47)
     }
   }
-  for(let o of [...plants,...shrooms,...ferns,...bells,...docks])dab(o.x,o.z,o.h*.71,o.h*.61,72);
+  for(let o of [...plants,...shrooms,...ferns,...bells,...docks,...spires])dab(o.x,o.z,o.h*.71,o.h*.61,72);
   for(let o of shrubs)dab(o.x,o.z,o.h*1.07,o.h*.85,72);
   dab(home.x,home.z,2.23,2.09,143);
   const smooth=new Uint8Array(2048*2048);
@@ -227,7 +271,7 @@ function groundLight(){
 }
 function leaf(x,y,z,a,h,w,col){
   const u=sin(a),v=cos(a),slim=h<.28;
-  if(slim||abs(camX-(ox+x*oc+z*os))+abs(camZ-(oz+z*oc-x*os))>10){
+  if(slim||(!recording&&abs(camX-(ox+x*oc+z*os))+abs(camZ-(oz+z*oc-x*os))>10)){
     const p=vertex(x,y,z),q=vertex(x+u*h*.82,y+h*.82,z+v*h*.82);
     const mid=vertex(x+u*h*.23,y+h*.58,z+v*h*.23);
     for(let i of [-1,1]){
@@ -253,34 +297,41 @@ function leaf(x,y,z,a,h,w,col){
     prev=row
   }
 }
-// The short marks in the grass stand up as little curved ribbons at close range.
-function tuft(o){
-  const {x,z,a,h}=o;
-  const scale=F*project(x,0,z)[2]*h;
-  if(scale<2)return;
-  const base=sin(3*a),green=base<-.3?0x475f2c:base<.42?0x627c33:0x788435;
-  const blades=scale>10?7:4;
-  for(let i=0;i<blades;i++){
-    const u=sin(a+i*2.39),v=cos(a+i*2.39),l=h*(.59+.33*sin(11*i+a)**2);
-    const b=x+h*u*.33,d=z+h*v*.33;
-    const w=l*(.103+.028*cos(i*3)),bend=.27+.35*sin(8*i+a)**2;
-    const col=tint(green,1.02+.14*sin(a+i*4));
+// Tapering fans of close brush strokes. Each variant keeps the same outer
+// silhouette at a distance, thinning the interior strokes as they shrink.
+function grass(variant,fine){
+  const next=rand(711+variant*723),n=variant%3===0?13:9;
+  const green=[0x47632d,0x617731,0x778439,0x3e6034,0x597438,0x727c35][variant%6];
+  const lean=(next()-.5)*.51;
+  for(let i=0;i<n;i++){
+    const u=i/(n-1)*2-1;
+    const angle=u*1.18+next()*.27,dx=sin(angle),dz=cos(angle);
+    const l=(.74+.32*next())*(1-.35*u*u);
+    const b=u*.24,d=(next()-.5)*.49,bend=.38+.44*next(),w=.053+.04*next();
+    const col=tint(green,.84+.37*next());
+    const hue=tint(green,.69+.13*next()),steps=fine?5:2;
+    if(!fine&&i%2)continue;
     let left,right;
-    const n=scale>15?4:2;
-    for(let j=0;j<=n;j++){
-      const s=j/n,r=w*(1-.98*s*s),f=l*bend*(.55*s+.45*s*s);
-      const X=b+u*f+base*l*s*.16,Y=l*(1.15*s-.49*s*s),Z=d+v*f;
-      const p=vertex(X-cs*r,Y,Z+sn*r),q=vertex(X+cs*r,Y,Z-sn*r);
-      if(j)quad(left,p,q,right,col);
+    for(let j=0;j<=steps;j++){
+      const s=j/steps,r=w*(fine?1:1.55)*(1-s**1.68);
+      const f=l*(.16*s+bend*s*s);
+      const x=b+dx*f+lean*l*s*s,y=l*(1.16*s-.43*s*s),z=d+dz*f*.66;
+      const p=vertex(x-dz*r,y,z+dx*r),q=vertex(x+dz*r,y,z-dx*r);
+      if(j)quad(left,p,q,right,j===1?hue:col);
       left=p;right=q
     }
   }
 }
+function tuft(o){
+  const q=project(o.x,0,o.z)[2],apparent=770*q*o.h;
+  if(apparent<2)return;
+  const variant=abs(floor(o.a*7.7))%18,fine=apparent>23;
+  stamp(template('grass'+variant+fine,()=>grass(variant,fine)),o,o.a)
+}
 // Rounded meadow leaves, with parallel pale veins painted into each fan.
-function dock(o){
-  place(o.x,0,o.z,o.a,o.h);
+function dock(variant){
   for(let j=0;j<5;j++){
-    const a=2.4*j,u=sin(a),v=cos(a),length=.61+.37*sin(j*13+o.a)**2;
+    const a=2.4*j,u=sin(a),v=cos(a),length=.61+.37*sin(j*13+variant*.79)**2;
     const col=[0x476c37,0x315537,0x567533,0x375934,0x486935][j];
     const pt=(s,f)=>{
       const spread=sin(PI*s)**.69*length*f*.279,forward=length*s*(.21+.53*s);
@@ -298,17 +349,19 @@ function dock(o){
   }
   place()
 }
-function bluebells(o){
-  const q=project(o.x,0,o.z)[2];
-  const {x,z,h,a}=o;
-  place(x,0,z,a,h);
+function bluebells(variant,near){
   const blue=[0x9197cd,0x9b85bc,0x8489c9];
   edge=12;
   tube([0,0,0],[0,.88,0],.021,.014,0x274636);
   for(let i=0;i<3;i++){
-    const b=2.4*i,v=.79-.126*i,dx=sin(b),dz=cos(b);
-    const x=dx*.36,z=dz*.36,y=v+.17;
-    stroke([[0,v-.2,0],[dx*.12,v+.082,dz*.12],[dx*.27,y,dz*.27],[x,y-.025,z]],.014,0x254532);
+    const b=2.4*i+.31*variant,v=.79-.126*i+.054*sin(variant*5+i),dx=sin(b),dz=cos(b);
+    const x=dx*(.36+.029*variant),z=dz*(.36+.029*variant),y=v+.17;
+    const stem=[];
+    for(let k=0;k<=7;k++){
+      const s=k/7;
+      stem.push([x*s,v-.13+.78*s-.505*s*s,z*s])
+    }
+    stroke(stem,.014,0x254532);
     for(let j=0;j<3;j++){
       const u=b+j*2.1;
       tube([x,y-.021,z],[x+.106*sin(u),y+.058,z+.106*cos(u)],.028,.002,0x365630,4)
@@ -319,50 +372,103 @@ function bluebells(o){
       const a=TAU*j/7;
       const side=k=>vertex(x+sin(a+k)*.134,y-.246,z+cos(a+k)*.134);
       tri(side(-.48),side(.48),vertex(x+sin(a)*.161,y-.302,z+cos(a)*.161),tint(blue[i],.98));
-      if(q>.077)ball(x+sin(a)*.075,y-.299,z+cos(a)*.075,.012,.022,.012,0x2d233b,4)
+      if(near)ball(x+sin(a)*.075,y-.299,z+cos(a)*.075,.012,.022,.012,0x2d233b,4)
     }
     leaf(0,v-.62,0,b,.465,.067,0x416237);
     leaf(0,0,0,b-.78,.57,.118,0x487143)
   }
   place();edge=2
 }
-function petals(x,y,z,r,col,n){
-  const p=vertex(x,y,z),q=p[2];
-  if(q<=0||q>8)return;
-  const rad=F*q*r;
-  const dot=(u,v,a,b,ang,col)=>{
-    const C=cos(ang),S=sin(ang);
-    for(let j=max(0,floor(v-a));j<min(H,v+a);j++){
-      for(let k=max(0,floor(u-a)),ix=j*W+k;k<min(W,u+a);k++,ix++){
-        let dx=k-u,dy=j-v;
-        if(depth[ix]<q+.0001&&((dx*C+dy*S)/a)**2+((dy*C-dx*S)/b)**2<1){
-          pixels[ix]=col;depth[ix]=q;mesh[ix]=2
-        }
-      }
+// A soft-edged ellipse with a subpixel fringe for the thinnest petals.
+function dabPetal(u,v,q,a,b,ang,pigment){
+  const C=cos(ang),S=sin(ang);
+  const rx=abs(C*a)+abs(S*b)+.68,ry=abs(S*a)+abs(C*b)+.68;
+  const start=max(0,ceil(u-rx)),end=min(W,ceil(u+rx));
+  const du=C/a,dv=-S/b,fade=min(a,b)*.54;
+  for(let y=max(0,ceil(v-ry)),stop=min(H,ceil(v+ry));y<stop;y++){
+    let x0=(start-u)*du+(y-v)*S/a,y0=(start-u)*dv+(y-v)*C/b;
+    for(let i=y*W+start,last=y*W+end;i<last;i++,x0+=du,y0+=dv){
+      if(depth[i]>q+.0001)continue;
+      const cover=.53+(1-x0*x0-y0*y0)*fade;
+      if(cover<=0)continue;
+      pixels[i]=cover>=1?pigment:lerp8(pixels[i],pigment,(cover*256)|0);
+      if(cover>.28){depth[i]=q;mesh[i]=2}
     }
-  };
-  for(let i=0;i<n;i++){
-    let a=i*TAU/n+sin(x);
-    dot(p[0]+cos(a)*rad*.59,p[1]+sin(a)*rad*.59,rad*.51,rad*(n>7?.144:.32),a,tint(col,.986+.045*sin(i)))
-  }
-  const pink=col===0xc45c84||col===0xee6066;
-  if(pink)dot(p[0],p[1],rad*.387,rad*.387,0,color(0x9d3341));
-  dot(p[0],p[1],rad*.288,rad*.288,0,color(pink?0xffefe0:col===0xf5bd29?0x9b6121:0xefad20));
-  if(rad>8){
-    dot(p[0],p[1],rad*.131,rad*.131,0,color(pink?0x69312e:0xbd7416));
-    if(n===11)for(let i=0;i<8;i++)dot(p[0]+rad*.225*sin(i*.785),p[1]+rad*.225*cos(i*.785),rad*.047,rad*.047,0,color(0xfde977))
   }
 }
-function flowers(x,z,h,col,n,a,stage=1){
-  const sway=sin(t*1.67+a)*.036;
-  for(let i=0;i<n;i++){
-    const b=a+i*2.39,y=h*(.68+.327*cos(i*4.44))*stage,dx=sin(b)*h*.38*stage,dz=cos(b)*h*.38*stage;
-    const u=x+dx+sway*y,v=z+dz;
-    if(stage>.07){
-      tube([x+dx*.17,0,z+dz*.17],[u,y,v],.015,.009,0x395323,4);
-      if(stage>.23)petals(u,y,v,h*(col===0xfffcdd?.18:.157)*clip((stage-.23)*1.5),col,col===0xfffcdd?11:5);
+function petals(x,y,z,r,col,n,theta,tilt){
+  const [u,v,base]=vertex(x,y,z),rad=F*base*r,q=base+base*base*r*.69;
+  if(base<=0||q>8||rad<.45||u< -2*rad||u>W+2*rad||v< -2*rad||v>H+2*rad)return;
+  const daisy=n>7,pink=col===0xc45c84||col===0xee6066;
+  const ochre=col===0xf5bd29,cs=cos(tilt),sn=sin(tilt),squash=.82+.155*cos(theta*3.1);
+  if(rad>1.45)for(let i=0;i<n;i++){
+    const a=i*TAU/n+theta+.057*sin(i*8+theta),len=rad*(.58+.066*sin(i*2.1+theta));
+    const dx=cos(a),dy=sin(a)*squash;
+    dabPetal(u+len*(dx*cs-dy*sn),v+len*(dy*cs+dx*sn),q,len*.89,
+      rad*(daisy?.144:.33)*(.95+.099*cos(i*2+theta)),atan2(dy,dx)+tilt,
+      tint(col,.955+.054*sin(i*3+theta)))
+  }
+  const cr=max(.76,rad*(pink?.354:ochre?.415:.303));
+  if(pink)dabPetal(u,v,q,cr*1.2,cr*1.17*squash,tilt,color(0x9d3341));
+  dabPetal(u,v,q,cr,cr*squash,tilt,color(rad<1.46?col:pink?0xffeed9:ochre?0x985922:0xe9a223));
+  if(rad>6){
+    dabPetal(u,v,q,cr*.43,cr*.43,0,color(pink?0x692e29:0xae621d));
+    if(rad>12)for(let i=0;i<7;i++){
+      const a=i*TAU/7+theta;
+      dabPetal(u+cr*.72*sin(a),v+cr*.62*cos(a),q,rad*.05,rad*.047,0,color(pink?0xc47055:0xffdd66))
     }
-    leaf(x,0,z,b,h*.441,h*.076,leaves[i%4])
+  }
+}
+// Variable-width ribbons replace polygonal tubes for the fine flexible stems.
+function reed(a,b,r,s,col){
+  const p=vertex(...a),q=vertex(...b);
+  if(p[2]<=0||q[2]<=0||max(p[2],q[2])>8){tube(a,b,r,s,col,4);return}
+  const dx=q[0]-p[0],dy=q[1]-p[1],l=sqrt(dx*dx+dy*dy)||1;
+  const at=(v,w,k)=>[v[0]+dy/l*w*k,v[1]-dx/l*w*k,v[2]];
+  const u=max(.54,F*p[2]*r),v=max(.49,F*q[2]*s);
+  quad(at(p,u,-1),at(p,u,1),at(q,v,1),at(q,v,-1),color(col))
+}
+function flowers(x,z,h,col,n,a,stage=1){
+  const breeze=sin(1.37*t+.49*x+.31*z)*.043+sin(2.33*t+a)*.014;
+  const size=F*project(x,0,z)[2]*h,near=size>45;
+  for(let i=0;i<n;i++){
+    const b=a+i*2.39,phase=sin(b*5.31),length=h*stage;
+    const y=length*(.719+.237*cos(i*4.44+a*.32)+.067*phase);
+    const dx=sin(b)*length*.41,dz=cos(b)*length*.41;
+    const u=x+dx+breeze*y,v=z+dz+.23*breeze*y;
+    if(stage>.07){
+      const base=[x+dx*.17,0,z+dz*.17],tip=[u,y,v];
+      if(near){
+        const mid=[x+dx*.42+.21*breeze*y,.56*y,z+dz*.42];
+        reed(base,mid,.014,.011,0x38582b);
+        reed(mid,tip,.011,.008,0x38582b);
+        if(h>.65)leaf(...mid,b+.83,.183*length,.041*length,0x496b32)
+      }else reed(base,tip,.013,.008,0x476432);
+      const daisy=col===0xfffcdd;
+      if(stage>.23)petals(u,y,v,h*(daisy?.166:.149)*(1+.18*phase)*clip((stage-.23)*1.5),
+        col,daisy?10+i%3:col===0xf5bd29?7:5,b,.67*phase+.86*breeze)
+    }
+    leaf(x,0,z,b,h*(.41+.09*phase),h*(.07+.019*cos(a+i)),leaves[i%4])
+  }
+}
+function spire(o){
+  const {x,z,a,h}=o;
+  for(let j=0;j<3;j++){
+    const b=j*2.4+a,dx=h*.19*sin(b),dz=h*.19*cos(b),height=h*(1-j*.16);
+    const tip=[x+dx,height,z+dz],base=[x,0,z];
+    reed(base,tip,.016,.009,0x4b682e);
+    leaf(x,0,z,b,h*.49,h*.083,0x426931);
+    leaf(x,0,z,b-.82,h*.39,h*.061,0x507138);
+    const q=vertex(...tip)[2],r=F*q*height;
+    if(q<=0||q>8||r<4)continue;
+    for(let k=0;k<8;k++){
+      const s=k/7,w=r*(.016+.014*s),sign=k%2?1:-1;
+      const mid=vertex(x+dx*(1-.31*s),height*(1-.31*s),z+dz*(1-.31*s));
+      if(mid[2]<=0||mid[2]>8)continue;
+      const px=mid[0]+sign*w*.52,py=mid[1];
+      dabPetal(px,py,mid[2],w*1.55,w*1.21,.86*sign,color(k%3?0xd789a5:0xb95782));
+      if(w>1.25)dabPetal(px,py,mid[2],w*.45,w*.41,0,color(0x64314e))
+    }
   }
 }
 function tree(o){
@@ -383,8 +489,10 @@ function tree(o){
       row.push(p);
       if(!prev||!i)continue;
       let k=.915+.09*sin(a+.45)+.029*wave;
-      woodFace(prev[i-1],prev[i],p,k,mist);
-      woodFace(prev[i-1],p,row[i-1],k,mist)
+      // The trunk is closed. Skip its rear-facing surface, except near the clip plane.
+      const u=prev[i-1],v=prev[i],w=row[i-1];
+      if(min(u[2],v[2],p[2])<0||(v[0]-u[0])*(p[1]-u[1])<(p[0]-u[0])*(v[1]-u[1]))woodFace(u,v,p,k,mist);
+      if(min(u[2],p[2],w[2])<0||(p[0]-u[0])*(w[1]-u[1])<(w[0]-u[0])*(p[1]-u[1]))woodFace(u,p,w,k,mist)
     }
     prev=row;
     if((along-r*1.8)*sp+(y-camY)*cp>cy/F*((along+r*1.8)*cp+(camY-y)*sp))break
@@ -392,6 +500,7 @@ function tree(o){
   if(along<18){
     for(let i=0;i<7;i++){
       let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
+      if(!visible({x:o.x+1.39*r*dx,z:o.z+1.39*r*dz},1.06*r,1.61))continue;
       let last;
       const count=far?5:10;
       for(let j=0;j<=count;j++){
@@ -421,11 +530,7 @@ function tree(o){
   }
   place()
 }
-function fern(o){
-  let {x,z,h,a}=o;
-  const p=project(x,0,z);
-  place(x,0,z,a,h);
-  const near=F*p[2]*h>65;
+function fern(near){
   for(let k=0;k<5;k++){
     const b=k*2.4,dx=sin(b),dz=cos(b),w=.45+.45*abs(sin(k*2.1)),height=1.48-.64*w;
     let last=[0,0,0],n=10;
@@ -460,6 +565,60 @@ function visible(p,r,h){
   if(d-r>34||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F||(d-r)*sp-camY*cp>cy*far/F)return false;
   return ((d+r)*sp+(h-camY)*cp)*F>=(cy-H)*far
 }
+// Capture reusable local-space geometry once. A bed of ferns shares one mesh;
+// hue, size, azimuth and placement are still independent per plant.
+const templates=new Map();
+let recording=null;
+function template(key,build){
+  let shape=templates.get(key);
+  if(shape)return shape;
+  const coords=[],faces=[],oldEdge=edge;
+  recording=faces;
+  rig=(x,y,z)=>{coords.push(x,y,z);return coords.length/3-1};
+  try{build()}finally{recording=null;rig=null;edge=oldEdge;place()}
+  shape={xyz:new Float32Array(coords),faces:new Int32Array(faces),
+    screen:Array.from({length:coords.length/3},()=>[0.,0.,0.])};
+  templates.set(key,shape);return shape
+}
+function stamp(shape,o,a=0,ink=2){
+  const {xyz,faces,screen}=shape;
+  const dx=o.x-camX,dz=o.z-camZ,side=dx*cs-dz*sn,along=-dx*sn-dz*cs;
+  const C=cos(a-yaw)*o.h,S=sin(a-yaw)*o.h;
+  for(let i=0,k=0;i<xyz.length;i+=3,k++){
+    const x=xyz[i],dy=xyz[i+1]*o.h-camY,z=xyz[i+2];
+    const d=along+x*S-z*C,q=1/(d*cp-dy*sp||1e-8),p=screen[k];
+    p[0]=W*.5+(side+x*C+z*S)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
+  }
+  edge=ink;
+  for(let i=0;i<faces.length;i+=4){
+    tri(screen[faces[i]],screen[faces[i+1]],screen[faces[i+2]],faces[i+3])
+  }
+  edge=2
+}
+// Exact small-box occlusion test against already rasterized surfaces. Stop at
+// the first uncovered sample. Never infer visibility from just four corners.
+function behindTrunk(o,r,h){
+  const dx=o.x-camX,dz=o.z-camZ,d=-dx*sn-dz*cs,side=dx*cs-dz*sn;
+  const near=(d-r)*cp+(camY-h)*sp,far=(d+r)*cp+camY*sp;
+  if(near<=.125)return false;
+  const left=max(0,floor(W*.5+(side-r)*F/(side<r?near:far)));
+  const right=min(W-1,ceil(W*.5+(side+r)*F/(side< -r?far:near)));
+  const top=max(0,floor(cy-F*((d+r)*sp+(h-camY)*cp)/((d+r)*cp+(camY-h)*sp)));
+  const bot=min(H-1,ceil(cy-F*((d-r)*sp-camY*cp)/((d-r)*cp+camY*sp)));
+  if(right<left||bot<top)return true;
+  const bound=1/near;
+  if(depth[top*W+left]<=bound||depth[bot*W+right]<=bound)return false;
+  for(let y=top;y<=bot;y++)for(let i=y*W+left,end=y*W+right;i<=end;i++)if(depth[i]<=bound)return false;
+  return true
+}
+function mushroom(){
+  lathe(0,0,0,[[0,.14],[.54,.083],[.75,.131]],0xffedcd,12);
+  lathe(0,.62,0,[[0,0],[0,.47],[.16,.43],[.31,.271],[.354,0]],0xc64c3c,18);
+  for(let i=0;i<8;i++){
+    let a=i*TAU/8;
+    ball(.408*cos(a),.812,.408*sin(a),.052,.047,.051,0xffebda,5)
+  }
+}
 function drawStill(){
   depth.fill(0);mesh.fill(0);edge=2;place();
   if(visible(home,1.8,1.36))hill();
@@ -467,44 +626,145 @@ function drawStill(){
   treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
   for(let o of treeOrder)tree(o);
   if(visible(pool,6,2.4))riverside();
-  for(let o of bells)if(visible(o,1,o.h))bluebells(o);
-  for(let o of ferns)if(visible(o,1.1,o.h*1.25))fern(o);
-  for(let {x,z,h} of shrooms){
-    if(!visible({x,z},.5,h))continue;
-    lathe(x,0,z,[[0,h*.14],[h*.54,h*.083],[h*.75,h*.131]],0xffedcd,12);
-    lathe(x,h*.62,z,[[0,0],[0,h*.47],[.16*h,h*.43],[.31*h,h*.271],[.354*h,0]],0xc64c3c,18);
-    for(let i=0;i<8;i++){
-      let a=i*.7854;
-      ball(x+.408*h*cos(a),h*.812,z+.408*h*sin(a),h*.052,h*.047,h*.051,0xffebda,5)
+  for(let o of bells)if(visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
+    const near=project(o.x,0,o.z)[2]>.077;
+    const variant=floor(4*o.a/TAU);
+    stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12)
+  }
+  for(const o of ferns)if(visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
+    const near=project(o.x,0,o.z)[2]*o.h>.079;
+    stamp(template('fern'+near,()=>fern(near)),o,o.a)
+  }
+  const cap=template('cap',mushroom);
+  for(const o of shrooms)if(visible(o,.54*o.h,1.03*o.h)&&!behindTrunk(o,.54*o.h,1.03*o.h))stamp(cap,o);
+  const stone=template('stone',()=>ball(0,0,0,1.51,.71,1,0x968156,8));
+  for(const o of rocks)if(visible(o,1.56*o.h,.74*o.h)&&!behindTrunk(o,1.56*o.h,.74*o.h))stamp(stone,o);
+  for(const o of shrubs)if(visible(o,o.h*1.2,o.h)&&!behindTrunk(o,o.h*1.2,o.h))tuft(o);
+  for(const o of docks)if(visible(o,o.h,o.h)&&!behindTrunk(o,o.h,o.h)){
+    const variant=floor(8*o.a/TAU);
+    stamp(template('dock'+variant,()=>dock(variant)),o,o.a)
+  }
+  landscape();
+  // Translucent florets need this frame’s meadow under their fringe.
+  for(const o of spires)if(visible(o,.63*o.h,1.1*o.h))spire(o);
+}
+// The viewport, projection used by input, and the cel layer keep their full size.
+// Only rerasterize the background at a lower density on expensive camera moves.
+let scenicScale=1,plate=null,qualityCost=0,settled=0,motionFrames=0,cruise=1;
+function setScenicScale(value){scenicScale=clip(value,.5,1)}
+function tuneScene(cost,moved){
+  if(inside||!moved){
+    motionFrames=0;
+    if(++settled===3)setScenicScale(1);
+    return
+  }
+  settled=0;
+  qualityCost=mix(qualityCost||cost,min(cost,180),.32);
+  if(++motionFrames<4)return;
+  motionFrames=0;
+  // Hysteresis keeps isolated slow frames and camera pauses from causing oscillation.
+  if(qualityCost>43&&scenicScale>.5)setScenicScale(scenicScale>.76?.74:.5);
+  else if(qualityCost<22&&scenicScale<1)setScenicScale(scenicScale<.7?.74:1);
+  cruise=scenicScale
+}
+function makePlate(w,h){
+  const n=w*h;
+  return {w,h,pixels:new Uint32Array(n),depth:new Float32Array(n),mesh:new Uint8Array(n),
+    distant:new Uint32Array(n),row:new Uint32Array(W),next:new Uint32Array(W)}
+}
+// Special case for exact 2:1 scaling. Quarter-pixel phases distribute the
+// footprint symmetrically instead of holding a row of unsmoothed samples.
+function doublePlate(src){
+  const {w,h,pixels:paint,depth:z,mesh:m}=src;
+  let a=src.row,b=src.next;
+  function expand(row,y){
+    for(let i=y*w,end=i+w,x=0;i<end;i++,x+=2){
+      const value=paint[i];
+      row[x]=x?lerp8(value,paint[i-1],64):value;
+      row[x+1]=i+1<end?lerp8(value,paint[i+1],64):value
     }
   }
-  for(let o of rocks)if(visible(o,.2,.3))ball(o.x,0,o.z,o.h*1.51,o.h*.71,o.h,0x968156,8);
-  for(const o of shrubs)if(visible(o,.5,.5))tuft(o);
-  for(const o of docks)if(visible(o,o.h,o.h))dock(o);
-  landscape()
+  expand(a,0);
+  for(let y=0;y<h;y++){
+    const j0=y*2*W,j1=j0+W;
+    if(!y)pixels.set(a,0);
+    if(y+1<h)expand(b,y+1);
+    else b=a;
+    for(let x=0,j=y*w;x<W;x+=2,j++){
+      const i=j0+x,k=j1+x;
+      const d=z[j],id=m[j];
+      depth[i]=depth[i+1]=depth[k]=depth[k+1]=d;
+      mesh[i]=mesh[i+1]=mesh[k]=mesh[k+1]=id;
+      pixels[k]=lerp8(a[x],b[x],64);pixels[k+1]=lerp8(a[x+1],b[x+1],64);
+      if(y+1<h){
+        pixels[k+W]=lerp8(b[x],a[x],64);
+        pixels[k+W+1]=lerp8(b[x+1],a[x+1],64)
+      }
+    }
+    const tmp=a;a=b;b=tmp
+  }
 }
-let frozen=null,lastCamera='',stored=false;
+function magnify(src){
+  if(src.w*2===W&&src.h*2===H){doublePlate(src);return}
+  // Interpolate paint only. An interpolated reciprocal depth would invent surfaces
+  // in front of arms, through flower stems and at the edge of a trunk.
+  const {w,h,pixels:paint,depth:z,mesh:m}=src;
+  const dx=w/W,dy=h/H;
+  let row=src.row,next=src.next,previous=-2;
+  function expand(dest,y){
+    const base=y*w;
+    for(let i=0;i<W;i++){
+      const u=i*dx,k=u|0,a=base+k;
+      dest[i]=lerp8(paint[a],paint[k<w-1?a+1:a],((u-k)*256)|0)
+    }
+  }
+  for(let y=0;y<H;y++){
+    const v=y*dy,k=v|0,t=((v-k)*256)|0;
+    if(k!==previous){
+      if(k===previous+1){const tmp=row;row=next;next=tmp}
+      else expand(row,k);
+      expand(next,min(k+1,h-1));previous=k
+    }
+    const base=min((v+.5)|0,h-1)*w;
+    for(let x=0,i=y*W;x<W;x++,i++){
+      const j=base+min((x*dx+.5)|0,w-1);
+      pixels[i]=lerp8(row[x],next[x],t);depth[i]=z[j];mesh[i]=m[j]
+    }
+  }
+}
+function drawScenery(){
+  if(scenicScale===1){
+    drawStill();inkEdges(true);soften(true);return
+  }
+  const w=Math.round(W*scenicScale),h=Math.round(H*scenicScale);
+  if(!plate||plate.w!==w||plate.h!==h||plate.row.length!==W)plate=makePlate(w,h);
+  const target={W,H,F,cy,pixels,depth,mesh,distancePaint};
+  W=w;H=h;F*=h/target.H;cy*=h/target.H;
+  pixels=plate.pixels;depth=plate.depth;mesh=plate.mesh;distancePaint=plate.distant;
+  drawStill();inkEdges(true);
+  ({W,H,F,cy,pixels,depth,mesh,distancePaint}=target);
+  magnify(plate)
+}
+let frozen=null,lastCamera='',stored=false,changedView=false;
 function drawField(){
   const view=[W,H,F,camX,camY,camZ,yaw,pitch,dist].join(',');
-  if(view===lastCamera&&stored){
+  changedView=view!==lastCamera;
+  if(changedView&&settled>=3&&cruise<1)setScenicScale(cruise);
+  if(!changedView&&stored&&frozen.scale===scenicScale){
     pixels.set(frozen.paint);depth.set(frozen.depth);mesh.set(frozen.mesh)
   }else{
-    drawStill();
-    inkEdges(true);
-    if(view===lastCamera){
-      if(!frozen||frozen.paint.length!==pixels.length){
-        frozen={paint:pixels.slice(),depth:depth.slice(),mesh:mesh.slice()}
-      }else{
-        frozen.paint.set(pixels);frozen.depth.set(depth);frozen.mesh.set(mesh)
-      }
-      stored=true
-    }else stored=false;
-    lastCamera=view
+    drawScenery();
+    if(!frozen||frozen.paint.length!==pixels.length){
+      frozen={paint:pixels.slice(),depth:depth.slice(),mesh:mesh.slice()}
+    }else{
+      frozen.paint.set(pixels);frozen.depth.set(depth);frozen.mesh.set(mesh)
+    }
+    frozen.scale=scenicScale;stored=true;lastCamera=view
   }
   edge=2;place();
   waves();shade(you.x,you.z,.57,.45,.32);shade(mate.x,mate.z,.58,.47);
   if(act!=='pour')shade(pot.x,pot.z,.42,.34,.35);
-  for(let o of plants)if(visible(o,o.h*.65,o.h*1.23)){
+  for(let o of plants)if(visible(o,o.h*.71,o.h*1.23)&&!behindTrunk(o,o.h*.71,o.h*1.23)){
     flowers(o.x,o.z,o.h,o.col,o.n,o.a)
   }
   edge=1;
@@ -948,16 +1208,15 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){track.pause();ac?.suspend().catch(()=>{})}
   else if(ac&&!mute)audioStart()
 });
-let prev=0,slowFrames=0;
+let prev=0;
 function loop(now){
   const dt=prev?min(.16,(now-prev)/1000):0;prev=now;
-  if(!inside&&dt>.041)slowFrames++;else slowFrames=max(0,slowFrames-1);
-  if(slowFrames>18&&fidelity>.72){fidelity*=.84;resolution();slowFrames=0}
   for(let n=dt;n>0;n-=1/60)update(min(n,1/60));
   const hideReturn=inside||length2(you,home)<(returnButton.hidden?10:9);
   if(returnButton.hidden!==hideReturn)returnButton.hidden=hideReturn;
   if(t>lastInput+3&&!show)nav.classList.add('quiet');
-  draw();requestAnimationFrame(loop)
+  const start=performance.now();draw();
+  tuneScene(performance.now()-start,changedView);requestAnimationFrame(loop)
 }
 Promise.all([field.decode(),room.decode(),horizonArt.decode()]).then(()=>{
   prepare();resolution();populate();ready=true;viewpoint(you);

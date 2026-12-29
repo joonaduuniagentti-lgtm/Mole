@@ -10,6 +10,7 @@ function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
 let fidelity=1,W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
+let meshWords;
 let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
@@ -67,7 +68,8 @@ function resolution(){
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
   F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
-  distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H)
+  distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H);
+  meshWords=new Uint32Array(mesh.buffer,0,(W*H)>>>2)
 }
 function samplePhoto(img,x,y,w,h,dw,dh){
   const layer=document.createElement('canvas');layer.width=dw;layer.height=dh;
@@ -116,7 +118,7 @@ function meadow(){
 // Integer channel interpolation for the inner raster loops. Inputs are packed ABGR.
 function lerp8(a,b,t){
   const mask=0xff00ff,rb=a&mask,g=a&65280;
-  return 0xff000000|((rb+((((b&mask)-rb)*t)>>8))&mask)|((g+((((b&65280)-g)*t)>>8))&65280)
+  return 0xff000000|((rb+(Math.imul((b&mask)-rb,t)>>8))&mask)|((g+(Math.imul((b&65280)-g,t)>>8))&65280)
 }
 function sampleGround(map,x,y,mask,power){
   const i=floor(x),j=floor(y),u=i&mask,v=(i+1)&mask,a=(j&mask)<<power,b=((j+1)&mask)<<power;
@@ -206,6 +208,7 @@ function clipped(a,b,d,paint){
   for(let i=2;i<poly.length;i++)paint(poly[0],poly[i-1],poly[i])
 }
 function tri(a,b,d,col){
+  if(recording){recording.push(a,b,d,col);return}
   if(a[2]<0||b[2]<0||d[2]<0||a[2]>8||b[2]>8||d[2]>8){
     if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>tri(u,v,w,col));
     return
@@ -300,17 +303,28 @@ function paper(){
 }
 function inkEdges(bake=false){
   const inv=1/F;
-  for(let y=1;y<H-1;y++){
+  const offsetU=(camX+.38*camZ+.22*camY)*76,offsetV=(camY-.58*camZ+.22*camX)*76;
+  const du=(cs-.38*sn)*76*inv,dv=(.58*sn+.22*cs)*76*inv;
+  // Carry the distance wash to the frame boundary, including the first row.
+  const pad=bake?0:1;
+  for(let y=pad;y<H-pad;y++){
     const v=(cy-y)*inv,forward=cp+v*sp,height=v*cp-sp;
-    for(let i=y*W+1,end=i+W-2;i<end;i++){
+    const u0=(.22*height-forward*(sn+.38*cs))*76-(y*W+W*.5)*du;
+    const v0=(height+forward*(.58*cs-.22*sn))*76-(y*W+W*.5)*dv;
+    for(let i=y*W+pad,end=(y+1)*W-pad;i<end;i++){
+      if(!bake&&(i&3)===0&&i+3<end){
+        const bits=meshWords[i>>>2];
+        if(!((bits^(bits>>>1))&0x01010101)){i+=3;continue}
+      }
       const id=mesh[i];
       if(!id||id===3||id===4)continue;
       const q=depth[i];
       let col=pixels[i];
       if(id===1||id===12){
         const e=q*q*(id===12?.08:.094);
-        const gap=q-min(depth[i-1],depth[i+1],depth[i-W],depth[i+W]);
-        if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?185:224);
+        const gap=q-min(i>y*W?depth[i-1]:q,i+1<end+pad?depth[i+1]:q,
+          y>0?depth[i-W]:q,y+1<H?depth[i+W]:q);
+        if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?floor(185*scenicScale):218);
         if(id===1){
           // Close the contact line at the feet and the base of grounded props.
           if(gap<=e){
@@ -327,38 +341,58 @@ function inkEdges(bake=false){
       if(d<12){
         // Reconstruct two oblique axes from the depth buffer. Pigment stays on the
         // surface through pans, zoom, camera lifts and render scale changes.
-        const side=(i-y*W-W*.5)*inv;
-        const x=camX+(side*cs-forward*sn)*d;
-        const z=camZ-(side*sn+forward*cs)*d,h=camY+height*d;
-        const n=fibre[(floor((x+.38*z+.22*h)*76)&255)+((floor((h-.58*z+.22*x)*76)&255)<<8)];
+        const n=fibre[(floor(offsetU+(u0+i*du)*d)&255)+((floor(offsetV+(v0+i*dv)*d)&255)<<8)];
         const a=abs(n)*clip((12-d)/6);
         col=lerp8(col,n>0?0xffc9e6db:0xff162207,(a*(id===12?.61:1.55))|0)
       }
       const f=clip((d-5.8)/14)*.54;
       if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
-      if(d>22)col=lerp8(col,distancePaint[i],(clip((d-22)/10)*256)|0);
+      if(d>22)col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(clip((d-22)/10)*256)|0);
       pixels[i]=col
     }
   }
 }
-// A soft edge only at steps in a contour. Preserve fine strokes and flat interiors.
+// A small coverage filter across both sides of the contour. Work from the original
+// pixels so ink cannot bleed along a scan line. The sky and ground stay intact.
 let proof;
-function finish(){
-  if(!proof||proof.length!==pixels.length)proof=new Uint32Array(pixels.length);
+function soften(background){
+  const len=W*H;
+  if(!proof||proof.length<len)proof=new Uint32Array(len);
   proof.set(pixels);
-  for(let i=W+1;i<pixels.length-W-1;i++){
-    const id=mesh[i];
-    if(!id||id===4)continue;
-    const c=proof[i],g=c&65280;
-    const a=proof[i-1],b=proof[i+1],u=proof[i-W],v=proof[i+W];
-    const l=abs(g-(a&65280)),r=abs(g-(b&65280)),t=abs(g-(u&65280)),d=abs(g-(v&65280));
-    if(max(l,r,t,d)<6500)continue;
-    const k=id===1?52:83;
-    const h=l>r?a:b,w=t>d?u:v;
-    const amount=min(max(l,r),max(t,d))>4500?k:k>>1;
-    pixels[i]=lerp8(c,lerp8(h,w,128),amount)
+  for(let y=1;y<H-1;y++){
+    for(let i=y*W+1,end=i+W-2;i<end;i++){
+      if(!background&&(i&3)===0&&i+3<end){
+        const bits=meshWords[i>>>2];
+        if(!((bits^(bits>>>1))&0x05050505)){i+=3;continue}
+      }
+      const id=mesh[i];
+      if(background){if(id!==3)continue}
+      else if(id===0||id===3)continue;
+      if(id===1){
+        // A little pigment beyond the inner contour. Blend from the proof,
+        // never from a pixel already affected by a neighbouring ink stroke.
+        const ink=proof[i];
+        if(mesh[i-1]===0||mesh[i-1]===3)pixels[i-1]=lerp8(proof[i-1],ink,47);
+        if(mesh[i+1]===0||mesh[i+1]===3)pixels[i+1]=lerp8(proof[i+1],ink,47);
+        if(mesh[i-W]===0||mesh[i-W]===3)pixels[i-W]=lerp8(proof[i-W],ink,47);
+        if(mesh[i+W]===0||mesh[i+W]===3)pixels[i+W]=lerp8(proof[i+W],ink,47)
+      }
+      const c=proof[i],g=c&65280;
+      const a=proof[i-1],b=proof[i+1],u=proof[i-W],v=proof[i+W];
+      const l=abs(g-(a&65280)),r=abs(g-(b&65280)),t=abs(g-(u&65280)),d=abs(g-(v&65280));
+      if((l|r|t|d)<4096)continue;
+      const x=max(l,r),z=max(t,d),step=min(x,z),contrast=max(x,z);
+      if(contrast<4608)continue;
+      const k=id===4?46:id===1?102:88;
+      // Minimize loss of density in one-pixel contours, especially finger seams.
+      const amount=min(l,r)>7800||min(t,d)>7800?k>>1:step>4200?k:k>>1;
+      const horizontal=l>r?a:b,vertical=t>d?u:v;
+      pixels[i]=lerp8(c,lerp8(horizontal,vertical,128),amount)
+    }
   }
-  c.putImageData(frame,0,0)
+}
+function finish(){
+  soften(false);c.putImageData(frame,0,0)
 }
 
 // Perspective-correct paint coordinates are carried as u/z and v/z.
@@ -377,7 +411,7 @@ function woodFace(a,b,d,k,fog,surface=bark){
   const top=max(0,ceil(a[1])),bot=min(H,ceil(d[1]));
   if(top>=bot||min(a[0],b[0],d[0])>=W||max(a[0],b[0],d[0])<0)return;
   const dh=1/(d[1]-a[1]);
-  const glaze=k<1?0xff170e17:0xff7aabd8,opacity=abs(1-k);
+  const glaze=k<1?0xff170e17:0xff7aabd8,opacity=(abs(1-k)*256)|0,mist=(fog*256)|0;
   for(let y=top;y<bot;y++){
     const m=y<b[1]?a:b,n=y<b[1]?b:d;
     const t=(y-m[1])/(n[1]-m[1]),s=(y-a[1])*dh;
@@ -390,13 +424,13 @@ function woodFace(a,b,d,k,fog,surface=bark){
     q+=(left-l)*dq;u+=(left-l)*du;v+=(left-l)*dv;
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
       if(q<=depth[i])continue;
-      const U=u/q,V=v/q,x=floor(U),j=floor(V),a=x&511,b=j&1023;
+      const D=1/q,U=u*D,V=v*D,x=floor(U),j=floor(V),a=x&511,b=j&1023;
       const s=a<256?a:511-a,t=b<512?b:1023-b;
       const h=a===255||a===511?0:a<256?1:-1,l=b===511||b===1023?0:b<512?256:-256;
       const off=s+(t<<8),f=((U-x)*256)|0;
       const pigment=lerp8(lerp8(surface[off],surface[off+h],f),lerp8(surface[off+l],surface[off+h+l],f),((V-j)*256)|0);
-      let col=lerp8(pigment,glaze,(opacity*256)|0);
-      pixels[i]=fog?blend(col,0xffb7b9a2,fog):col;depth[i]=q;mesh[i]=2
+      let col=lerp8(pigment,glaze,opacity);
+      pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;depth[i]=q;mesh[i]=2
     }
   }
 }
