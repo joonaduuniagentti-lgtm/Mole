@@ -804,22 +804,125 @@ function quills(rows){
   }
   for(let i=-5;i<=5;i++)hatch(low,PI+i*PI/10+.023*cos(2*i),i+19)
 }
+// One full stride per pair of steps. On the ground the foot travels back
+// by the same distance the character travels forward.
+const friendStride=1.39;
+function friendFoot(side){
+  const phase=(mate.phase+(side<0?.5:0))%1,run=mate.walk;
+  const swing=clip((phase-.44)/.56),arc=sin(PI*swing);
+  return {z:.112+friendStride*run*(.22-phase+ease(swing)),
+    lift:run*arc*(.197+.039*cos(PI*swing)),pitch:.53*run*arc*cos(PI*swing)}
+}
+function friendPose(){
+  const age=act==='give'&&carry?elapsed-.4:t-eaten,run=mate.walk,phase=TAU*mate.phase;
+  const wave=act==='hi'?pulse(elapsed,.13,.51,1.08,1.46)*mate.near:0;
+  const offer=act==='give'&&carry?ease(elapsed/.37):0;
+  const take=age<0?offer:1-ease((age-.7)/.44),bite=pulse(age,.16,.54,.67,.95);
+  const chew=pulse(age,.55,.72,1.01,1.27),happy=pulse(age,.79,.99,1.23,1.61);
+  const still=(1-run)*(1-max(wave,take,happy,mate.up));
+  const cycle=t%9.73,watch=ease(buried)*mate.near*still;
+  const peek=max(watch,pulse(cycle,2.4,2.85,3.35,3.89)*still);
+  const listen=pulse(cycle,6.12,6.52,7.36,7.94)*still*(1-watch);
+  const breath=sin(t*2.67+.4),sway=run*sin(phase+.19),bounce=run*(.5+.5*cos(phase*2+.38));
+  const land=pulse(mate.stop,0,.072,.089,.29)*(1-run);
+  const bob=sin(17*age)*chew,hello=sin(13*(elapsed-.45))*wave;
+  const bow=.1*run+.12*take-.145*bite+.17*peek+.092*watch-.074*wave+.082*land-.074*happy-.08*mate.up;
+  const nod=.018*breath+.135*peek-.113*listen+.145*take-.208*bite-.23*mate.up+.046*bob+.032*hello-.052*happy+.033*bounce;
+  const tilt=.095*wave-.136*listen+.041*sway+.065*mate.lead;
+  const roll=.054*sway+.082*wave-.056*peek+.014*breath-.04*mate.lead;
+  const turn=.32*mate.lead+.159*listen-.12*peek+.055*sway;
+  const lift=.009*breath+.103*bounce+.009*run-.027*land+.032*wave+.015*hello+.023*happy-.02*peek;
+  const blink=max(pulse((t+1.6)%4.63,2.24,2.302,2.33,2.393),pulse(age,.55,.62,.75,.84),.78*happy);
+  return {wave,hello,peek,listen,watch,breath,run,take,bite,chew,happy,bob,age,blink,land,bow,nod,tilt,roll,turn,lift,
+    swing:run*cos(phase+.05),smile:clip(.91*wave+.75*happy+.43*run+.6*mate.up)}
+}
+// Keep the bib, muzzle and painted strokes on the same bending surface.
+// The lower belly barely turns while the nose can lead a change of heading.
+function friendSpine(a){
+  const sb=sin(a.bow),cb=cos(a.bow),sr=sin(a.roll),cr=cos(a.roll);
+  const sn=sin(a.nod),cn=cos(a.nod),st=sin(a.tilt),ct=cos(a.tilt),sy=sin(a.turn),cy=cos(a.turn);
+  return (x,y,z,head=ease((y-.81)/.33))=>{
+    if(head){
+      const h=y-1.08,Y=h*cn-z*sn,Z=z*cn+h*sn,X=x*cy+Z*sy;
+      z=mix(z,Z*cy-x*sy,head);x=mix(x,X*ct-Y*st,head);y=mix(y,1.08+Y*ct+X*st,head)
+    }
+    const w=ease((y-.08)/.49),h=y-.35,Y=h*cb-z*sb;
+    return [mix(x,x*cr-Y*sr,w),mix(y,.35+Y*cr+x*sr,w)+a.lift*ease(y/.24),mix(z,z*cb+h*sb,w)]
+  }
+}
+// During the first fraction of the transfer follow the mole's actual grip.
+// Its forward direction is opposite to the companion's.
+function offeredBerry(){
+  const a=acting(),f=fruitPose(a),h=f.y-.34,X=f.z*sin(a.twist),Z=f.z*cos(a.twist);
+  const Y=h*cos(a.bow)-Z*sin(a.bow),k=1-a.squash*.44;
+  const u=(X*cos(a.roll)-Y*sin(a.roll))*k,v=(Z*cos(a.bow)+h*sin(a.bow))*k;
+  const x=you.x-mate.x+u*cos(you.a)+v*sin(you.a),z=you.z-mate.z+v*cos(you.a)-u*sin(you.a);
+  return [x*cos(mate.a)-z*sin(mate.a),.34+(Y*cos(a.roll)+X*sin(a.roll))*(1+a.squash)+a.lift+
+    you.y-waterLevel(you)-buried*1.94+waterLevel(mate),z*cos(mate.a)+x*sin(mate.a)]
+}
+const between3=(p,q,w)=>p.map((v,i)=>mix(v,q[i],w));
+function friendHands(a,spine,facePoint,n,face){
+  const {age,bite,take,run,wave,hello}=a;
+  const hold=spine(-.078,.873,.69,0),mouth=facePoint(-.024,1.108,.591);
+  let fruit=between3(hold,mouth,bite);
+  if(take&&age<.23)fruit=between3(offeredBerry(),fruit,ease(age/.23));
+  const size=1.06*(1-ease((age-.48)/.22));
+  if(age>=0&&size>.01){edge=5;berry(...fruit,size)}
+  for(const s of [-1,1]){
+    const lead=s<0,w=s===mate.waveSide?wave:0,back=wave-w,reach=lead?take:take*(1-ease((age-.17)/.46));
+    const arm=spine(.389*s,.972,.169,0),swing=s*a.swing;
+    let elbow=spine(s*(.536+.036*run),.799+.05*run,.215-.176*swing,0);
+    let hand=spine(s*(.587+.049*run),.66+.097*run+.103*swing*swing+.014*a.breath,.34-.351*swing,0);
+    elbow=between3(elbow,spine(s*.555,1.046,.367,0),w);
+    hand=between3(hand,spine(s*(.494+.098*hello),1.313+.04*hello,.747+.052*hello,0),w);
+    hand=between3(hand,spine(s*.839,.912,.029,0),back);
+    elbow=between3(elbow,spine(s*.62,.927,.107,0),back);
+    const rest=max(a.watch,lead?a.listen*.75:a.peek*.76);
+    hand=between3(hand,spine(s*.205,.792+.143*a.watch,.524,0),rest);
+    elbow=between3(elbow,spine(s*.448,.766,.336,0),rest);
+    const tucked=lead?0:take-reach;
+    hand=between3(hand,spine(s*.195,.823,.518,0),tucked);
+    const grip=fruit.map((v,i)=>v+[s*(.109+.055*size),-.048-.029*bite,-.018][i]);
+    hand=between3(hand,grip,reach);
+    elbow=between3(elbow,spine(s*.414,.787+.086*bite,.37,0),take);
+    edge=8;ball(...arm,.086,.086,.086,n,12);
+    tube(arm,elbow,.086,.084,n,12);ball(...elbow,.085,.085,.085,n,12);
+    tube(elbow,hand,.084,.072,n,12);
+    edge=9;
+    // Rotate fingers with the wrist. The free hand fans out in reply.
+    const pitch=.29-.59*swing+w*(2.96-.19*hello)+1.08*reach+.71*(rest+tucked);
+    const yaw=s*(.11+.42*run+.53*back-1.11*w+.29*w*hello-1.19*(reach+rest+tucked));
+    const dx=sin(yaw),dz=cos(yaw),up=sin(pitch),down=cos(pitch);
+    function palm(u,v,h){
+      const d=v*up+h*down;
+      return [hand[0]+u*dz+d*dx,hand[1]-v*down+h*up,hand[2]-u*dx+d*dz]
+    }
+    ball(...hand,.096,.095,.086,face,14);
+    for(let j=-1;j<=1;j++){
+      const p=palm(j*.051,.036,.009),end=palm(j*(.061+.021*w),.133-.017*abs(j)-.034*reach,.023+.032*reach);
+      tube(p,end,.033,.024,face,8);ball(...end,.024,.025,.024,face,8)
+    }
+    ball(...palm(-s*.083,-.008,.052),.042,.039,.043,face,10)
+  }
+}
 function companion(){
+  const a=friendPose(),spine=friendSpine(a);
   const base=mate.y-waterLevel(mate),turn=mate.a-viewYaw,A=cos(turn),B=sin(turn);
   const x=(mate.x-camX)*cs-(mate.z-camZ)*sn,z=(camX-mate.x)*sn+(camZ-mate.z)*cs;
   let left=W,right=0,top=H,bot=0;
-  for(let d of [z-.82,z+.82])for(let y of [base-.02,base+hedgehogHeight+.01]){
+  for(let d of [z-1.12,z+1.12])for(let y of [base-.02,base+hedgehogHeight+.16]){
     const q=F/max(.125,d*cp-(y-camY)*sp),v=cy-(d*sp+(y-camY)*cp)*q;
-    left=min(left,W*.5+(x-.82)*q);right=max(right,W*.5+(x+.82)*q);
+    left=min(left,W*.5+(x-1.12)*q);right=max(right,W*.5+(x+1.12)*q);
     top=min(top,v);bot=max(bot,v)
   }
   const layer=beginCel(max(0,floor(left-2)),min(W,ceil(right+2)),max(0,floor(top-2)),min(H,ceil(bot+2)));
   if(!layer)return;
   const {px,py,mag}=layer;
-  rig=(u,h,v)=>{
+  const local=(u,h,v)=>{
     const d=z+u*B-v*A,b=base+h-camY,q=1/(d*cp-b*sp||1e-8);
     return [px+(x+u*A+v*B)*mag*q,py-(d*sp+b*cp)*mag*q,q]
   };
+  rig=(u,h,v)=>local(...spine(u,h,v));
   const n=0x806e69,face=0xcbb4ab,ink=0x27191e;
   edge=4;
   const rows=[];
@@ -840,7 +943,7 @@ function companion(){
   const bib=[[.185,.035],[.195,.214],[.225,.381],[.275,.516],[.34,.62],[.392,.681],[.49,.733],[.545,.75],[.615,.748],[.68,.74],
     [.76,.729],[.86,.694],[.96,.683],[1.045,.681],[1.117,.67],[1.19,.686],[1.235,.741],[1.32,.877],[1.386,.913],[1.428,.916],[1.442,.918]];
   // Favour a three-quarter view when seen in profile, as for the mole.
-  const facing=turn+atan2(x,z),bias=-.703*sin(facing)*abs(sin(facing))*ease((cos(facing)+.945)/.87);
+  const facing=turn+atan2(x,z)+a.turn,bias=-(.703-.038*a.take)*sin(facing)*abs(sin(facing))*ease((cos(facing)+.945)/.87);
   let last;
   for(const [h,span] of bib){
     const k=mantle.findIndex(p=>p[0]>=h),a=mantle[k-1],b=mantle[k],s=(h-a[0])/(b[0]-a[0]);
@@ -852,38 +955,37 @@ function companion(){
     }
     last=row
   }
-  const eating=t-eaten<1.6;
-  edge=5;
-  for(const side of [-1,1]){
-    edge=5;ball(side*.196,.055,.103+side*mate.step,.165,.062,.197,black,16);
-    edge=8;
-    const arm=[.373*side,.978,.145],elbow=[side*.539,.791,.197-side*mate.step*.7];
-    const hand=eating?[side*.172,1.017,.614]:[side*.621,.649,.321-side*mate.step];
-    if(eating){elbow[0]=side*.449;elbow[1]=.81;elbow[2]=.398}
-    ball(...arm,.09,.09,.09,n,12);
-    tube(arm,elbow,.09,.092,n,12);ball(...elbow,.093,.092,.093,n,12);
-    tube(elbow,hand,.092,.081,n,12);
-    edge=9;ball(...hand,.103,.106,.091,face,14);
-    for(let j=-1;j<=1;j++){
-      const u=hand[0]+side*j*.057;
-      const p=[u,hand[1]-.042,hand[2]+.028],end=[u+side*(.033+.018*j),hand[1]-.131+.016*abs(j),hand[2]+.049];
-      tube(p,end,.035,.027,face,8);ball(...end,.027,.028,.027,face,8)
-    }
-    ball(hand[0]-.083*side,hand[1]+.014,hand[2]+.067,.046,.039,.046,face,10)
-  }
-  const body=rig,co=cos(bias),si=sin(bias);
-  rig=(u,h,v)=>body(u*co+v*si,h,v*co-u*si);
+  const co=cos(bias),si=sin(bias);
+  const facePoint=(u,h,v)=>spine(u*co+v*si,h,v*co-u*si,1);
+  rig=(u,h,v)=>local(...facePoint(u,h,v));
   edge=4;
-  const blink=ease((abs((t+1.6)%4.63-2.315)-.019)/.056);
+  const {blink,smile,chew,bob}=a;
   for(const side of [-1,1]){
     ball(side*.352,1.298,.304,.063,.078,.051,face,14);
-    ball(side*.073,hedgehogEyes,.469,.033-.012*blink,.007+.029*blink,.021,ink,12)
+    const eye=side*.073;
+    if(blink>.68)stroke([[eye-.029,1.361,.469],[eye,1.372,.474],[eye+.029,1.361,.469]],.007,ink);
+    else ball(eye,hedgehogEyes,.469,.021+.009*blink,.036-.033*blink,.021,ink,12)
   }
   tube([0,1.276,.419],[0,1.299,.557],.044,.021,face,14);
-  ball(0,1.302,.557,.057,.03,.046,ink,14);
-  stroke([[-.082,1.217,.454],[-.046,1.186,.459],[0,1.174,.463],[.046,1.186,.459],[.082,1.217,.454]],.009,ink);
-  rig=body;edge=5;
-  if(eating)berry(0,1.072,.66,1);
+  ball(0,1.302+.006*bob,.557,.057,.032,.046,ink,14);
+  const width=.083+.017*smile-.057*chew,lip=1.176+.019*chew+.01*bob;
+  const curve=[];
+  for(let i=-5;i<=5;i++){
+    const u=i/5;
+    curve.push([u*width,lip+(.041+.014*smile-.034*chew)*u*u,.462-.008*u*u])
+  }
+  stroke(curve,.009,ink);
+  const open=clip(smile+.85*a.bite);
+  if(open>.06)ball(0,lip-.012*open,.464,width*.71,.034*open,.009,ink,14);
+  for(const side of [-1,1]){
+    const foot=friendFoot(side),c=cos(foot.pitch),s=sin(foot.pitch);
+    rig=local;edge=5;
+    tube([side*.18,.234+a.lift,foot.z*.54],[side*.193,.066+foot.lift,foot.z-.036],.092,.075,black,10);
+    rig=(u,h,v)=>local(side*.193+u,.057+foot.lift+h*c-v*s,foot.z+v*c+h*s);
+    ball(0,0,0,.164,.063,.213,black,16)
+  }
+  rig=local;
+  friendHands(a,spine,facePoint,n,face);
   endCel(layer,8)
 }
 function can(x,y,z,s){

@@ -952,7 +952,7 @@ function drawField(){
       ball(you.x+cos(a)*r,.05+(.28-r*.6+.046*cos(i+13*t))*buried,you.z+sin(a)*r,.176*buried,.14*buried,.154*buried,crumbs[i%3],7)
     }
   }
-  if(visible(mate,.88,hedgehogHeight+.1))companion();
+  if(visible(mate,1.12,hedgehogHeight+.16))companion();
   model();
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
   if(flyP[2]>0&&!night)winged();
@@ -963,7 +963,7 @@ function drawField(){
 const keys=new Set(),trail=[],touches=new Map();
 const targets=[{p:home,id:'home',h:1,r:1.55},{p:pot,id:'pot',h:.57,r:.62},{p:patch,id:'pot',h:.48,r:.8},{p:fruit,id:'fruit',h:.43,r:.86},{p:mate,id:'mate',h:.94,r:.69},{p:butterfly,id:'fly',h:0,r:.37}];
 let goal=null,hover='',lastInput=0,show=false,stick=null,look=null,oldView=null,moving=false,step=0,exitTime=0,fade=0;
-mate.step=0;mate.walk=0;
+Object.assign(mate,{phase:0,walk:0,waveSide:1,stop:1,lead:0,near:0,up:0});
 const length2=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>atan2(b.x-a.x,b.z-a.z);
 const rotate=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
@@ -973,6 +973,8 @@ function begin(id){
   if(id==='pour'){you.a=angle(you,patch);splash()}
   if(id==='pick'){you.a=angle(you,fruit);rustle()}
   if(id==='give'){you.a=angle(you,mate);chirp()}
+  // Pick the far hand once so an orbit never switches arms mid-wave.
+  if(id==='hi')mate.waveSide=sin(angle(mate,you)-viewYaw)>0?1:-1;
   if(id==='hi'||id==='fly')chirp();
   if(id==='home'||id==='exit'){rustle();down=false}
 }
@@ -1201,16 +1203,24 @@ function update(dt){
   if(!down&&you.y<.03)limit(you);
   advanceBoom(dt,(you.x-prevX)/dt,(you.z-prevZ)/dt);
   const d=length2(you,mate);
-  mate.a=rotate(mate.a,angle(mate,you),1-Math.exp(-dt*4));
-  mate.step=0;mate.y=0;
+  const mx=mate.x,mz=mate.z;
+  let heading=angle(mate,you);
   if(following&&d>2.33&&goal?.id!=='mate'&&!act&&!down){
     if(t-plannedAt>.37){followRoute=plan(mate,you);plannedAt=t}
     const dir=angle(mate,nextPoint(followRoute,mate,you));
-    mate.a=rotate(mate.a,dir,1-Math.exp(-dt*12));
+    heading=dir;
     mate.x+=sin(dir)*dt*2.71;mate.z+=cos(dir)*dt*2.71;limit(mate);
     if(floor(t*4)!==floor((t-dt)*4))stir(mate.x,mate.z);
-    mate.step=sin(t*12)*.122;mate.y=abs(mate.step)*.62
   }
+  const stride=hypot(mate.x-mx,mate.z-mz),walking=stride>.0001;
+  mate.phase=(mate.phase+stride/friendStride)%1;
+  mate.stop=walking?0:mate.stop+dt;
+  const approach=(a,b,rate)=>mix(a,b,1-Math.exp(-dt*rate));
+  mate.walk=approach(mate.walk,walking?1:0,walking?19:14);
+  mate.a=rotate(mate.a,heading,1-Math.exp(-dt*(walking||act==='give'?12:4)));
+  mate.lead=approach(mate.lead,sin(heading-mate.a),10);
+  mate.near=approach(mate.near,ease((4.6-d)/2),8);
+  mate.up=approach(mate.up,mate.near*ease(you.y/.93),9);
   const near=act==='fly'?clip((2.3-elapsed)*2):0;
   const bx=mix(2.1+3.9*sin(t*.51),you.x+.67*sin(you.a),near);
   const bz=mix(-1.6+1.6*sin(.82*t),you.z+.67*cos(you.a),near);
