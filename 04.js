@@ -15,51 +15,128 @@ let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,ed
 function place(x=0,y=0,z=0,a=0,s=1){
   ox=x;oy=y;oz=z;os=sin(a)*s;oc=cos(a)*s;sc=s
 }
-function viewpoint(p){
-  sn=sin(yaw);cs=cos(yaw);
-  // Solve the lift in angle space. A rounded approach and a soft shoulder keep
-  // the derivative finite both at a tangent and at a grazing camera pitch.
-  const radius=dist/cos(pitch),maxTilt=Math.acos(.26/radius);
+// Keep controls in the player's requested frame. Ease only the correction,
+// on simulation ticks, so extra draws and pointer picking never move the camera.
+let viewYaw=0,reach=5.1;
+const boom={side:0,pull:0,turn:0,previous:0,hold:0,manual:false,ceiling:.74,wait:0};
+function clearBoom(){
+  boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.manual=false;boom.ceiling=.74;boom.wait=0
+}
+// Start each intentional look from what is on screen. Once the player
+// stops dragging, keep their chosen direction until they start walking.
+function takeOrbit(){
+  yaw+=boom.side;boom.side=0;boom.manual=true
+}
+function dampView(from,to,rate,speed,dt){
+  const step=speed*dt;
+  return abs(from-to)<.00015?to:from+clip((to-from)*(1-Math.exp(-rate*dt)),-step,step)
+}
+const nearby=[];
+const barkRadius=o=>o.r*(o.spruce?.90:1.13);
+function advanceBoom(dt){
+  const b=boom;
+  const steering=abs(yaw-b.previous)>.00025||look?.drag||recenter||orbitRate||panTail;
+  b.previous=yaw;
+  b.turn=steering?.18:max(0,b.turn-dt);
+  if(steering)b.manual=true;
+  else if(moving&&!b.turn)b.manual=false;
+  nearby.length=0;
+  const R=dist+3.8;
+  for(const o of trees){
+    const x=o.x-you.x,z=o.z-you.z;
+    if(x*x+z*z<R*R)nearby.push(o)
+  }
+  // Score a small fan of sight corridors. Prefer the original heading and
+  // stay on the same side of an obstacle if two openings are nearly tied.
+  let best=Infinity,goal=0;
+  const count=nearby.length&&!b.manual?6:0;
+  for(let i=-count;i<=count;i++){
+    const a=i*.05,s=sin(yaw+a),c=cos(yaw+a);
+    let loss=0;
+    for(const o of nearby){
+      const x=o.x-you.x,z=o.z-you.z,d=x*s+z*c;
+      if(d<=0)continue;
+      const side=x*c-z*s,back=max(0,d-dist);
+      const gap=sqrt(side*side+back*back)-barkRadius(o);
+      loss+=ease((1.05-gap)/1.30)*ease(d/1.65)
+    }
+    const cost=loss+4*a*a+1.6*(a-b.side)**2;
+    if(cost<best){best=cost;goal=a}
+  }
+  b.side=dampView(b.side,goal,goal?9:5.4,goal?.81:.59,dt);
+  // A soft shoulder on the sides prevents pumping at tangencies. A floor
+  // on the arm protects the framing when the target backs up to the trunk.
+  const s=sin(yaw+b.side),c=cos(yaw+b.side);
+  let pull=0;
+  for(const o of nearby){
+    const x=o.x-you.x,z=o.z-you.z,d=x*s+z*c;
+    if(d<=0)continue;
+    const r=barkRadius(o),side=abs(x*c-z*s);
+    const gap=d-r-.38,amount=dist-gap;
+    const travel=amount>.65?amount:max(0,amount+.65)**2/2.6;
+    pull=max(pull,min(travel,dist*.42,max(0,dist-3.63))*ease((r+.82-side)/1.13)*ease(d/1.35))
+  }
+  if(pull>=b.pull&&pull>.02)b.hold=b.turn?.55:.18;
+  else b.hold=max(0,b.hold-dt);
+  if(pull>=b.pull||!b.hold)b.pull=dampView(b.pull,pull,pull>b.pull?10:4.8,b.turn?3:4.7,dt)
+  // Duck immediately for clearance. Recover gently, without peeking
+  // up through each brief opening in the canopy during a fast pan.
+  const limit=canopyTilt(you,s,c,max(3.63,dist-b.pull));
+  if(limit<pitch&&limit<=b.ceiling){
+    b.ceiling=limit;b.wait=.16
+  }else if(b.wait>0)b.wait=max(0,b.wait-dt);
+  else b.ceiling=dampView(b.ceiling,.74,5,.52,dt)
+}
+function canopyTilt(p,sn,cs,reach){
+  // Fit under a canopy from below. Test the entire boom, not just its end.
+  // Leave the selected inclination untouched whenever the low view fits.
   let tilt=pitch;
-  if(!inside)for(const o of trees){
-    const x=o.x-p.x,z=o.z-p.z,along=x*sn+z*cs,side=abs(x*cs-z*sn);
-    const r=o.r*1.22+.24,margin=1.28+.13*dist;
-    if(along<=-.28||along>dist+r+1||side>=r+margin)continue;
-    const inset=r-.5*side*side/(r+.36*side*side/r);
-    const approach=dist-along+inset;
-    if(approach<=-1)continue;
-    const pull=approach<1?(approach+1)**2*.25:approach;
-    const limit=Math.acos(max(.26,dist-pull)/radius);
-    const sideWeight=clip((r+margin-side)/margin),forwardWeight=ease((along+.28)/(o.spruce?.93:1.54));
-    const weight=ease(sideWeight)*forwardWeight;
-    const desired=mix(pitch,limit,weight);
-    // Ease the handover when two trunks overlap in projection.
-    const blendWidth=min(.12,tilt-pitch,desired-pitch);
-    const overlap=max(0,blendWidth-abs(tilt-desired));
-    tilt=min(maxTilt,max(tilt,desired)+(overlap?overlap*overlap/(4*blendWidth):0))
-  }
-  cp=cos(tilt);sp=sin(tilt);
-  // If the high end of the camera boom crosses a crown, shorten the boom
-  // along its existing sightline. Never deform a tree or overwrite user zoom.
-  let arm=radius;
-  if(!inside)for(const o of trees){
+  const slope=Math.tan(pitch),high=reach*slope;
+  for(const o of trees){
     if(!o.spruce)continue;
-    const safe=(o.low-.32-1.09)/sp;
-    if(safe>=radius)continue;
-    const dx=o.x-p.x,dz=o.z-p.z;
-    const nearest=clip(dx*sn+dz*cs,safe*cp,radius*cp);
-    const gap=hypot(dx-nearest*sn,dz-nearest*cs)-o.crown;
-    // When the view starts outside the canopy, keep the full clear run to
-    // its edge. This preserves a wide overhead view in the middle of the glade.
-    const entry=(hypot(dx,dz)-o.crown-.42)/cp;
-    arm=min(arm,mix(clip(entry,safe,radius),radius,ease((gap-.42)/2.8)))
+    if(high<=o.low-1.47)continue;
+    const dx=o.x-p.x,dz=o.z-p.z,edge=o.crown+reach+3.5;
+    if(dx*dx+dz*dz>edge*edge)continue;
+    for(const shape of o.ceiling){
+      if(high<=shape.h)continue;
+      const x=shape.x-p.x,z=shape.z-p.z,along=x*sn+z*cs,side=x*cs-z*sn;
+      const extra=along-clip(along,0,reach);
+      const gap=sqrt(side*side+extra*extra)-shape.r;
+      if(gap>3.5)continue;
+      // The line may climb again once it has passed the crown.
+      const far=min(reach,along+shape.r+.45);
+      if(far*slope<=shape.h)continue;
+      const cap=atan2(shape.h,far);
+      const target=mix(cap,pitch,ease((gap-.4)/3.1));
+      // Round the handover where two boughs constrain the same ray.
+      const band=min(.045,pitch-tilt,pitch-target);
+      const overlap=band-abs(target-tilt);
+      tilt=min(tilt,target)-(overlap>0?overlap*overlap/(4*band):0)
+    }
   }
-  // Keep the framing at the target when a low bough forces a close overhead
-  // shot. Leave room for a jump without changing any geometry.
-  F=baseF*min(1,arm/min(radius,4.55));
-  const reach=arm*cp;
-  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+arm*sp;
-  cy=H*(inside?.633:.49)
+  return tilt
+}
+function viewpoint(p){
+  viewYaw=yaw+(inside?0:boom.side);
+  sn=sin(viewYaw);cs=cos(viewYaw);
+  reach=inside?dist:max(3.63,dist-boom.pull);
+  const tilt=inside?pitch:min(boom.ceiling,canopyTilt(p,sn,cs,reach));
+  cp=cos(tilt);sp=sin(tilt);
+  F=baseF*min(1,reach/min(dist,4.14));
+  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+reach*sp/cp;
+  // A soft framing margin for jumps at close zoom. Slide the image down
+  // a little without moving the lens into a bough or changing its angle.
+  const follow=inside?0:.214*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
+  cy=H*(inside?.633:.49+follow)
+}
+// Only an unavoidable foreground trunk can be cut away. Use the actual
+// line of sight every frame, including instantaneous reversals of input.
+function barkOpacity(o){
+  const x=o.x-you.x,z=o.z-you.z,u=x*sn+z*cs;
+  if(u<=0||u>reach+o.r*1.25+1)return 1;
+  const side=x*cs-z*sn,behind=max(0,u-reach);
+  const gap=sqrt(side*side+behind*behind)-barkRadius(o);
+  return 1-ease((.86-gap)/.68)*ease(u/.86)
 }
 function project(x,y,z){
   const dx=x-camX,dz=z-camZ,dy=y-camY,d=-dx*sn-dz*cs;
@@ -218,7 +295,7 @@ function landscape(){
 
   const horizon=cy-F*sp/cp;
   const low=clip(ceil(horizon+F*camY/(21*cp*cp)),0,H);
-  const start=1024-yaw*2048/PI;
+  const start=1024-viewYaw*2048/PI;
   const uMap=new Int32Array(W);
   for(let x=0;x<W;x++){
     let u=floor(start+Math.atan((x-W*.5)*cp/F)*2048/PI)&4095;
@@ -528,7 +605,15 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
       // Spruce bark enters the green shade of the lowest whorl. Use the
       // vertical bark coordinate so the wash also follows clipped faces.
       if(offset<0&&V<376)col=lerp8(col,0xff192a0c,(206*ease((376-V)/143))|0);
-      pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;depth[i]=q;mesh[i]=2
+      if(glazeBark){
+        // Resolve just the nearest surface of each stem. Do not accumulate
+        // opacity at the joins between roots and trunk or on its back faces.
+        if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
+        pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
+      }else{
+        pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;mesh[i]=2
+      }
+      depth[i]=q
     }
   }
 }

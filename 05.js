@@ -197,7 +197,7 @@ function model(){
   pixels=paintLayer.pixels;mesh=paintLayer.mesh;depth=paintLayer.depth;
   depth.fill(0,0,min(depth.length,len+2*W));
   const py=2*(cy-y0)+.5,px=scene.W-2*x0+.5,mag=2*F;
-  const turn=you.a-yaw,ca=cos(turn),sa=sin(turn);
+  const turn=you.a-viewYaw,ca=cos(turn),sa=sin(turn);
   const right=(you.x-camX)*cs-(you.z-camZ)*sn;
   const forward=(camX-you.x)*sn+(camZ-you.z)*cs;
   const sb=sin(a.bow),cb=cos(a.bow),sr=sin(a.roll),cr=cos(a.roll);
@@ -331,7 +331,7 @@ function coat(a,bias){
 }
 function features(a){
   const m=motion,blink=ease((a.blink-.08)/.88),open=1-blink;
-  const profile=sin(you.a-yaw+a.twist+m.turn);
+  const profile=sin(you.a-viewYaw+a.twist+m.turn);
   const widen=1+.073*a.wow;
   for(let side of [-1,1]){
     const x=side*.086,eyeY=1.381+.011*a.wow+.006*side*m.gx-.003*side;
@@ -760,7 +760,7 @@ function hill(){
 }
 function winged(){
   const f=.24+.91*abs(cos(t*10));
-  place(butterfly.x,butterfly.y,butterfly.z,yaw+.3,.89);edge=1;
+  place(butterfly.x,butterfly.y,butterfly.z,viewYaw+.3,.89);edge=1;
   for(let i of [-1,1]){
     const u=i*cos(f),v=sin(f);
     const a=vertex(0,0,0);

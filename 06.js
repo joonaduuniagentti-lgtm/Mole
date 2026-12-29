@@ -536,13 +536,16 @@ paintSprays();
 function growFir(o){
   const next=rand(floor(o.seed*2304)),whorls=[];
   const phase=next()*TAU,base=5.20+next()*.24,levels=Math.round((o.h-base)/1.1);
+  // One independent lower skirt. Keep the existing crown and its seed.
+  const skirt=rand(floor(o.seed*8192)+647);
+  const joint=3.91+skirt()*.15;
   const dye=[0x103124,0x19371f,0x10352b,0x1e3926][floor(next()*4)];
   // The dense inner sprays join around the trunk. Their irregular lower
   // hem also closes the underside when the player looks up from the roots.
   const heart=rand(floor(o.seed*871)+391),shell=[],faces=[];
   const sides=9,rows=9;
   const tip=(x,y,z)=>{shell.push(x,y,z);return shell.length/3-1};
-  const baseY=base-.78;
+  const baseY=joint-.74;
   const foot=tip(0,baseY,0),top=tip(0,o.h,0);
   let prev;
   for(let j=0;j<rows;j++){
@@ -562,28 +565,29 @@ function growFir(o){
   }
   while(firScreen.length<shell.length/3)firScreen.push([0.,0.,0.,0.,0.]);
   o.heart={xyz:new Float32Array(shell),faces:new Int32Array(faces),screen:firScreen,lo:baseY-.16,hi:o.h,r:o.h*.074};
-  o.stem=base;
+  o.stem=joint;
   o.low=o.heart.lo;o.crown=o.heart.r;
-  for(let j=0;j<levels;j++){
-    const f=1-(1-j/levels)**1.14;
-    const y=mix(base,o.h-.28,f)+.16*(next()-.5);
-    const span=.24*o.h*(1-f)**.58*(.96+.09*next());
+  for(let j=-1;j<levels;j++){
+    const lower=j<0,R=lower?skirt:next;
+    const f=lower?0:1-(1-j/levels)**1.14;
+    const y=lower?joint:mix(base,o.h-.28,f)+.16*(R()-.5);
+    const span=(lower?.25:.24)*o.h*(1-f)**.58*(.96+.09*R());
     const angle=PI*.5+.22*sin(j*1.37+phase)+.245*cos(phase);
     const points=[],strips=[],uv=[];
     function point(x,y,z,u,v){
       points.push(x,y,z);uv.push(u,v);return points.length/3-1
     }
     for(let k=0;k<6;k++){
-      const a=angle+k*TAU/6+.14*(next()-.5),sa=sin(a),ca=cos(a);
-      const len=span*(k%3===0?.94+.096*next():.60+.26*next());
-      const root=y+.16*(next()-.5),offset=.2*(next()-.5);
-      const slope=.183+.031*next(),lift=.052+.046*next(),bend=(next()-.5)*.175;
-      const thick=min(1.41,span*.282),shade=.87+.15*next()+.048*sa;
-      const steps=3+ceil(len*.785);
+      const a=angle+k*TAU/6+.14*(R()-.5),sa=sin(a),ca=cos(a);
+      const len=span*(k%3===0?.94+.096*R():.60+.26*R());
+      const root=y+.16*(R()-.5),offset=.2*(R()-.5);
+      const slope=.183+.031*R(),lift=(lower?.024:.052)+.046*R(),bend=(R()-.5)*.175;
+      const thick=min(1.41,span*.282),shade=.87+.15*R()+.048*sa;
+      const steps=lower?6:3+ceil(len*.785);
       const pos=(u,h,v,s,t)=>point(u*sa+v*ca,h,u*ca-v*sa,s,t);
       const masks=[],inks=[];
       for(let i=0;i<2;i++){
-        const row=clip(floor(1+len*2.4+next()*2),0,15)*4+floor(4*next());
+        const row=clip(floor(1+len*2.4+R()*2),0,15)*4+floor(4*R());
         masks.push(row*1024);
         inks.push(tint(dye,shade*(i?.94:1.04)))
       }
@@ -591,15 +595,16 @@ function growFir(o){
       // index, two pigment colours and two offsets into the brush table.
       for(let i=0;i<=steps;i++){
         const t=i/steps,u=len*t,p=1-t,w=span*(.157+.042*sin(t*PI))*p**1.80;
-        const h=root-min(len,j===0?3.8:5.52)*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
-        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.48+.028)*(.96+.085*next())*min(1,p*16);
-        const drop=(.245+.404*sqrt(p))*min(1,len/3)*min(1,p*6)*(j===0?.87:1);
+        const h=root-min(len,j<=0?3.8:5.52)*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
+        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.48+.028)*(.96+.085*R())*min(1,p*16);
+        const drop=(.245+.404*sqrt(p))*min(1,len/3)*min(1,p*6)*(j<=0?.87:1);
         const s=t*1023,under=max(0,s-1023*(drop+.87*m)*.92/len);
         const width=w*1.09+drop*.28;
-        // Keep the low needles clear of the camera at the top of a jump.
+        // The lowest whorl dips toward the meadow without losing the upswept tips.
         // Ease the sweep into the hem once, in local space.
         const fringe=h-.21*m-drop;
-        const low=4.31+.085*sin(a*3+phase+t*4);
+        const scallop=sin(a*3+phase+t*4);
+        const low=lower?3.04+.009*(o.h-25)+.084*scallop:4.31+.085*scallop;
         const hem=fringe<low+.22?low+.055*clip(1+(fringe-low)/.22,0,2)**2:fringe;
         pos(u,max(h+.66*m,hem),v,s,-.87*m/max(.015,drop));
         pos(u,hem,v-width,under,1);
@@ -616,7 +621,26 @@ function growFir(o){
     whorls.push({xyz,uv:new Float32Array(uv),strips:new Int32Array(strips),screen:firScreen,r,lo,hi});
     o.low=min(o.low,lo);o.crown=max(o.crown,r)
   }
-  o.whorls=whorls
+  o.whorls=whorls;
+  // Bound successive pieces of each low bough in plan, preserving the
+  // openings between branches. The whole high crown gets one broad bound.
+  const ceiling=[heartBound(o.heart),heartBound({lo:min(...whorls.slice(3).map(row=>row.lo)),r:o.crown})];
+  function heartBound({lo,r}){return {x:o.x,z:o.z,r,h:lo-1.09-.38}}
+  for(const {xyz,strips} of whorls.slice(0,3)){
+    for(let i=0,start=0;i<strips.length;i+=5){
+      const end=strips[i]*3;
+      for(let j=start;j<end-9;j+=18){
+        const stop=min(end,j+27);
+        let x=0,z=0,r=0,h=Infinity;
+        for(let l=j;l<stop;l+=3){x+=xyz[l];z+=xyz[l+2];h=min(h,xyz[l+1])}
+        x*=3/(stop-j);z*=3/(stop-j);
+        for(let l=j;l<stop;l+=3)r=max(r,hypot(xyz[l]-x,xyz[l+2]-z));
+        ceiling.push({x:o.x+x,z:o.z+z,r,h:h-1.09-.38})
+      }
+      start=end
+    }
+  }
+  o.ceiling=ceiling
 }
 // Reject only volumes entirely outside a view plane. The extremes include
 // dangling needles and the far side of the tree, even at grazing angles.
@@ -627,10 +651,10 @@ function firVisible(d,side,r,lo,hi){
   return d*top+(lo-camY)*(F*cp+cy*sp)<=abs(top)*r&&
     (d+r)*(F*sp+(H-cy)*cp)+((bottom>0?hi:lo)-camY)*bottom>=0
 }
-function fir(o,d,side){
+function fir(o,d,side,mode){
   const {x,z,r,heart}=o;
-  if(firVisible(d,side,heart.r,heart.lo,heart.hi))stamp(heart,o,0,5,1);
-  if(firVisible(d,side,r*1.41,-.045,o.stem)){
+  if(mode!==2&&firVisible(d,side,heart.r,heart.lo,heart.hi))stamp(heart,o,0,5,1);
+  if(mode!==1&&firVisible(d,side,r*1.41,-.045,o.stem)){
     place(x,0,z);
     const barkMap=woods[floor(o.seed)%woods.length];
     let last;
@@ -650,16 +674,17 @@ function fir(o,d,side){
     }
     place()
   }
+  if(mode===2)return;
   for(const tier of o.whorls){
     if(firVisible(d,side,tier.r,tier.lo,tier.hi))stamp(tier,o,0,5,1)
   }
 }
 
-function tree(o){
+function tree(o,mode=0){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
-    fir(o,along,side);
+    fir(o,along,side,mode);
     return
   }
   if(along>35+r||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
@@ -764,7 +789,7 @@ function template(key,build){
 function stamp(shape,o,a=0,ink=2,scale=o.h){
   const {xyz,faces,screen,uv,strips}=shape;
   const dx=o.x-camX,dz=o.z-camZ,side=dx*cs-dz*sn,along=-dx*sn-dz*cs;
-  const C=cos(a-yaw)*scale,S=sin(a-yaw)*scale;
+  const C=cos(a-viewYaw)*scale,S=sin(a-viewYaw)*scale;
   for(let i=0,k=0;i<xyz.length;i+=3,k++){
     const x=xyz[i],dy=xyz[i+1]*scale-camY,z=xyz[i+2];
     const d=along+x*S-z*C,q=1/(d*cp-dy*sp||1e-8),p=screen[k];
@@ -822,7 +847,15 @@ function drawStill(){
   if(visible(home,1.8,1.36))hill();
   place();edge=2;
   treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
-  for(let o of treeOrder)tree(o);
+  veiled.length=0;
+  for(const o of treeOrder){
+    const alpha=barkOpacity(o);
+    if(alpha>=1)tree(o);
+    else{
+      if(o.spruce)tree(o,1);
+      if(alpha>0)veiled.push(o)
+    }
+  }
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
     const near=project(o.x,0,o.z)[2]*F>59;
@@ -938,22 +971,41 @@ function magnify(src){
     }
   }
 }
+// Reuse the two scratch images after the distance wash. A translucent stem
+// must not write an opaque depth in front of the player. Keep all needles.
+const veiled=[];
+let glazeBark=0,barkWeight=0,spareZ;
+function staticPass(){
+  drawStill();inkEdges(true);
+  if(!veiled.length)return;
+  const z=depth;
+  if(!proof||proof.length<W*H)proof=new Uint32Array(W*H);
+  if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
+  depth=spareZ;depth.set(z);
+  for(let i=veiled.length-1;i>=0;i--){
+    const o=veiled[i];
+    glazeBark=6+i;barkWeight=Math.round(256*barkOpacity(o));
+    tree(o,2)
+  }
+  glazeBark=0;depth=z;
+  for(let i=0;i<mesh.length;i++)if(mesh[i]>=6)mesh[i]=3
+}
 function drawScenery(){
   if(scenicScale===1){
-    drawStill();inkEdges(true);soften(true);return
+    staticPass();soften(true);return
   }
   const w=Math.round(W*scenicScale),h=Math.round(H*scenicScale);
   if(!plate||plate.w!==w||plate.h!==h||plate.row.length!==W)plate=makePlate(w,h);
   const target={W,H,F,cy,pixels,depth,mesh,distancePaint};
   W=w;H=h;F*=h/target.H;cy*=h/target.H;
   pixels=plate.pixels;depth=plate.depth;mesh=plate.mesh;distancePaint=plate.distant;
-  drawStill();inkEdges(true);
+  staticPass();
   ({W,H,F,cy,pixels,depth,mesh,distancePaint}=target);
   magnify(plate)
 }
 let frozen=null,lastCamera='',stored=false,changedView=false;
 function drawField(){
-  const view=[W,H,F,camX,camY,camZ,yaw,pitch,dist].join(',');
+  const view=[W,H,F,camX,camY,camZ,viewYaw,sp,reach,cy].join(',');
   changedView=view!==lastCamera;
   if(changedView&&settled>=3&&cruise<1)setScenicScale(cruise);
   if(!changedView&&stored&&frozen.scale===scenicScale){
@@ -1070,6 +1122,7 @@ function jump(){
 }
 function transition(){
   cancelOrbit();
+  clearBoom();
   inside=!inside;goal=null;act='';elapsed=0;buried=0;down=false;
   exitTime=t;
   if(inside){
@@ -1239,7 +1292,7 @@ function update(dt){
     const rel=atan2(sin(you.a-yaw),cos(you.a-yaw));
     if(abs(rel)>1.10&&!look&&!recenter&&!panTail&&!orbitRate&&!keys.has('KeyQ')&&!keys.has('KeyR'))yaw+=Math.sign(rel)*(abs(rel)-.98)*(1-Math.exp(-dt*3.1))
   }
-  if(act==='hi')you.a=rotate(you.a,yaw,dt*6);
+  if(act==='hi')you.a=rotate(you.a,yaw+boom.side,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
   vy-=dt*11;you.y+=vy*dt;
   if(you.y<0){if(vy< -2&&!stir(you.x,you.z))stepSound();you.y=0;vy=0}
@@ -1249,6 +1302,7 @@ function update(dt){
   while(ripples.length&&t-ripples[0].t>1.25)ripples.shift();
   if(inside)return;
   if(!down&&you.y<.03)limit(you);
+  advanceBoom(dt);
   const d=length2(you,mate);
   mate.a=rotate(mate.a,angle(mate,you),1-Math.exp(-dt*4));
   mate.step=0;mate.y=0;
@@ -1400,7 +1454,7 @@ canvas.addEventListener('pointermove',e=>{
     if(s.pad){
       stick=s;stick.dx=(p.x-s.x)/max(s.r,d);stick.dy=(p.y-s.y)/max(s.r,d)
     }else if(look===s&&!inside){
-      recenter=null;
+      takeOrbit();recenter=null;
       const dx=-(p.x-s.prev.x)*4.5/max(W,H*.69);
       const dy=clip(pitch+pitchTail+(p.y-s.prev.y)*1.13/H,.046,.74)-pitch-pitchTail;
       yaw+=dx*.75;panTail+=dx*.25;
@@ -1444,9 +1498,10 @@ window.addEventListener('keydown',e=>{
     case 'Space':jump();break;
     case 'KeyX':toggleDig(true);break;
     case 'KeyE':case 'Enter':use();break;
+    case 'KeyQ':case 'KeyR':if(!inside)takeOrbit();break;
     case 'KeyC':
       if(!inside){
-        cancelOrbit();
+        takeOrbit();cancelOrbit();
         recenter={from:yaw,delta:rotate(yaw,you.a+PI,1)-yaw,pitch,dist,time:0}
       }
       break;
