@@ -249,8 +249,10 @@ function waterLevel(p){
 function stir(x,z){
   if(abs(z-pool.z)>4||poolDist(x,z)>.98)return false;
   ripples.push({x,z,t});
-  fx(420+105*sin(t*16),115,.15,.035);
-  fx(890,205,.18,.08,.026,'noise');
+  if(ac&&!mute&&ac.currentTime>=nextWater){
+    nextWater=ac.currentTime+.62+Math.random()*.37;
+    soundCue('water')
+  }
   return true
 }
 function waves(){
@@ -915,7 +917,7 @@ function drawField(){
     stored=true;lastCamera=view
   }
   edge=2;place();
-  waves();shade(you.x,you.z,.57,.45,.32);shade(mate.x,mate.z,.58,.47);
+  waves();shade(you.x,you.z,.57,.45,.32);shade(mate.x,mate.z,.615,.496);
   if(act!=='pour')shade(pot.x,pot.z,.42,.34,.35);
   for(let o of plants)if(visible(o,o.h*.71,o.h*1.23)&&!behindTrunk(o,o.h*.71,o.h*1.23)){
     flowers(o.x,o.z,o.h,o.col,o.n,o.a)
@@ -950,7 +952,7 @@ function drawField(){
       ball(you.x+cos(a)*r,.05+(.28-r*.6+.046*cos(i+13*t))*buried,you.z+sin(a)*r,.176*buried,.14*buried,.154*buried,crumbs[i%3],7)
     }
   }
-  if(visible(mate,.87,2))companion();
+  if(visible(mate,.88,hedgehogHeight+.1))companion();
   model();
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
   if(flyP[2]>0&&!night)winged();
@@ -959,7 +961,7 @@ function drawField(){
 }
 
 const keys=new Set(),trail=[],touches=new Map();
-const targets=[{p:home,id:'home',h:1,r:1.55},{p:pot,id:'pot',h:.57,r:.62},{p:patch,id:'pot',h:.48,r:.8},{p:fruit,id:'fruit',h:.43,r:.86},{p:mate,id:'mate',h:1,r:.64},{p:butterfly,id:'fly',h:0,r:.37}];
+const targets=[{p:home,id:'home',h:1,r:1.55},{p:pot,id:'pot',h:.57,r:.62},{p:patch,id:'pot',h:.48,r:.8},{p:fruit,id:'fruit',h:.43,r:.86},{p:mate,id:'mate',h:.94,r:.69},{p:butterfly,id:'fly',h:0,r:.37}];
 let goal=null,hover='',lastInput=0,show=false,stick=null,look=null,oldView=null,moving=false,step=0,exitTime=0,fade=0;
 mate.step=0;mate.walk=0;
 const length2=(a,b)=>hypot(a.x-b.x,a.z-b.z);
@@ -1148,7 +1150,7 @@ function update(dt){
   t+=dt;
   if(act)timing(dt);else fade=max(0,fade-dt*2.15);
   dim=mix(dim,night?1:0,1-Math.exp(-dt*2));
-  if(!mute&&abs(track.volume-(inside?.045:night?.07:.22))>.002)track.volume=mix(track.volume,inside?.045:night?.07:.22,dt*3);
+  forestAudio();
   const K=(...names)=>names.some(key=>keys.has(key))?1:0;
   let sx=K('ArrowRight','KeyD')-K('ArrowLeft','KeyA'),sz=K('ArrowDown','KeyS')-K('ArrowUp','KeyW');
   if(stick){sx+=stick.dx;sz+=stick.dy}
@@ -1177,9 +1179,9 @@ function update(dt){
       if(!goal.best||d<goal.best-.08){goal.best=d;goal.last=t}
       else if(t-goal.last>1.3)goal=null
     }
-    if(travel>step){step=travel+.54;if(you.y<.16&&!down&&!stir(you.x,you.z))stepSound()}
+    if(travel>step){step=travel+.54;if(you.y<.16&&!down)stir(you.x,you.z)}
     if(down&&(!trail.length||length2(you,trail[trail.length-1])>.18)){
-      if(!stir(you.x,you.z))fx(590,130,.13,.1,0,'noise');
+      stir(you.x,you.z);
       trail.push({...you,t})
     }
   }
@@ -1190,7 +1192,7 @@ function update(dt){
   if(act==='hi')you.a=rotate(you.a,yaw+boom.side+boom.lag,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
   vy-=dt*11;you.y+=vy*dt;
-  if(you.y<0){if(vy< -2&&!stir(you.x,you.z))stepSound();you.y=0;vy=0}
+  if(you.y<0){if(vy< -2)stir(you.x,you.z);you.y=0;vy=0}
   perform(dt,hypot(you.x-prevX,you.z-prevZ));
   buried=clip(buried+(down?1:-1)*dt*3.4);
   while(trail.length&&t-trail[0].t>1.8)trail.shift();
@@ -1216,6 +1218,12 @@ function update(dt){
   for(let [k,v] of [['x',bx],['y',by],['z',bz]])butterfly[k]=mix(butterfly[k],v,dt*(near?6:1.78))
 }
 function targetAt(u,v){
+  // When the actors overlap, honour the cel visible under the pointer.
+  if(!inside&&u>=0&&u<W&&v>=0&&v<H){
+    const id=mesh[floor(v)*W+floor(u)];
+    if(id===8)return 'mate';
+    if(id===4)return 'self'
+  }
   let target=null,best=1e5;
   for(const item of [...targets,{p:you,id:'self',h:.88,r:.66}]){
     let p=project(item.p.x,(item.p.y||0)+item.h,item.p.z);
@@ -1288,7 +1296,7 @@ function notifyInput(){
 }
 function soundToggle(){
   mute=!mute;$('sound').setAttribute('aria-pressed',String(mute));
-  if(mute){track.pause();ac?.suspend().catch(()=>{})}
+  if(mute)hush();
   else audioStart()
 }
 function hints(){
@@ -1408,7 +1416,7 @@ window.addEventListener('blur',()=>{cancelOrbit();keys.clear();stick=look=goal=n
 window.addEventListener('resize',()=>{if(ready)resolution()});
 document.addEventListener('visibilitychange',()=>{
   prev=0;
-  if(document.hidden){track.pause();ac?.suspend().catch(()=>{})}
+  if(document.hidden)hush();
   else if(ac&&!mute)audioStart()
 });
 let prev=0;

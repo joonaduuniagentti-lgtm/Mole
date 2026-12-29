@@ -515,7 +515,7 @@ function shade(x,z,w,d,opacity=.24){
   }
 }
 // 1 = animated cel, 2 = painted scenery, 3 = already glazed, 4 = resolved hero, 5 = fir,
-// 12 = outlined flower. Actor part numbers live only in the supersampled layer.
+// 8 = resolved hedgehog, 12 = outlined flower. Actor part numbers live only in the supersampled layer.
 const fibre=new Int8Array(256*256);
 function paper(){
   const R=rand(131),pulp=wash(64,822),bloom=wash(16,903);
@@ -540,7 +540,7 @@ function inkEdges(bake=false){
         if(bake ? bits===0 : !((bits^(bits>>>1))&0x01010101)){i+=3;continue}
       }
       const id=mesh[i];
-      if(!id||id===3||id===4)continue;
+      if(!id||id===3||id===4||id===8)continue;
       const q=depth[i];
       let col=pixels[i];
       if(id===1||id===12){
@@ -613,7 +613,7 @@ function soften(background){
       if((l|r|t|d)<4096)continue;
       const x=max(l,r),z=max(t,d),step=min(x,z),contrast=max(x,z);
       if(contrast<4608)continue;
-      const k=id===4?46:id===1?102:88;
+      const k=id===4||id===8?46:id===1?102:88;
       // Minimize loss of density in one-pixel contours, especially finger seams.
       const amount=min(l,r)>7800||min(t,d)>7800?k>>1:step>4200?k:k>>1;
       const horizontal=l>r?a:b,vertical=t>d?u:v;

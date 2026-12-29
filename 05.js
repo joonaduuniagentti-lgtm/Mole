@@ -4,38 +4,115 @@ let c=canvas.getContext('2d',{alpha:false});
 const $=s=>document.getElementById(s);
 const field=new Image(),room=new Image(),horizonArt=new Image();
 field.src='01.webp';room.src='02.webp';horizonArt.src='07.webp';
-const track=new Audio('03.mp3');
-track.loop=true;track.volume=.24;
-let ac,noise,mute=false,ready=false,quiet=0;
+// Short, individually voiced forest sounds. Time comes from the audio clock,
+// independent of walking, frame rate and the number of simulation substeps.
+let ac,mute=false,ready=false,nextCall=0,nextWater=0;
+const voices=new Set();
 function audioStart(){
-  if(!ac && window.AudioContext){
-    ac=new AudioContext();
-    noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
-    const data=noise.getChannelData(0);
-    for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+  if(mute||document.hidden||!window.AudioContext)return;
+  if(!ac){
+    try{ac=new window.AudioContext()}catch{return}
+    nextCall=ac.currentTime+2.4+Math.random()*2.2
   }
-  if(mute)return;
-  if(ac?.state==='suspended')ac.resume().catch(()=>{});
-  if(track.paused)track.play().catch(()=>{});
+  if(ac.state==='suspended'||ac.state==='interrupted')ac.resume().catch(()=>{})
 }
-function fx(freq,to,dur,vol=.035,delay=0,kind='sine'){
-  if(!ac||mute)return;
-  const start=ac.currentTime+delay;
-  const gain=ac.createGain(), airy=kind==='noise';
-  const src=airy?ac.createBufferSource():ac.createOscillator();
-  const shape=airy?ac.createBiquadFilter():src;
-  if(airy){src.buffer=noise;src.connect(shape);shape.type='lowpass'}
-  else src.type=kind;
-  shape.frequency.setValueAtTime(freq,start);shape.frequency.exponentialRampToValueAtTime(to,start+dur);
-  gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(vol,start+.012);
-  gain.gain.exponentialRampToValueAtTime(.0001,start+dur);
-  shape.connect(gain);gain.connect(ac.destination);src.start(start);src.stop(start+dur+.02)
+function hush(){
+  if(!ac)return;
+  for(const src of voices){src.stop();src.disconnect()}
+  voices.clear();
+  nextCall=ac.currentTime+3+Math.random()*6;
+  ac.suspend().then(()=>{
+    if(!mute&&!document.hidden)audioStart()
+  }).catch(()=>{})
 }
-function rustle(){fx(1500,125,.31,.16,0,'noise');fx(580,170,.25,.1,.11,'noise')}
-function chirp(){fx(630,1130,.155);fx(990,770,.17,.03,.13)}
-function hop(){fx(155,480,.18,.045,0,'triangle')}
-function splash(){for(let i=0;i<22;i++)fx(700+Math.random()*550,2400,.085,.014,i*.068)}
-function stepSound(){fx(780,220,.13,.115,0,'noise');fx(113,64,.08,.026)}
+// Each buffer begins and ends at zero. The low-passed, non-periodic
+// component is used only for contact with leaves, soil and water.
+function soundCue(kind){
+  if(!ac||mute||document.hidden)return;
+  const R=Math.random,rate=24000;
+  const duration={bird:1.55,owl:1.9,leaf:.4,hello:.46,jump:.28,pour:1.56,water:.29}[kind];
+  const buffer=ac.createBuffer(1,ceil(duration*rate),rate),out=buffer.getChannelData(0);
+  function call(at,len,level,from,to,arc=0,trill=0){
+    const start=floor(at*rate),n=floor(len*rate);
+    let phase=0;
+    for(let i=0;i<n;i++){
+      const u=i/(n-1),s=sin(PI*u);
+      const f=mix(from,to,u)+arc*s+trill*sin(u*TAU*3.1)*s;
+      phase+=TAU*f/rate;
+      out[start+i]+=level*s*s*(1-.35*u)*(sin(phase)+.083*sin(2*phase))
+    }
+  }
+  function brush(at,len,level,cut){
+    let a=0,b=0,d=0;
+    const start=floor(rate*at),n=floor(rate*len);
+    for(let i=0;i<n;i++){
+      const u=i/(n-1),s=sin(PI*u),k=cut*(1-.53*u);
+      a+=k*(R()*2-1-a);b+=k*(a-b);d+=.038*(b-d);
+      out[start+i]+=level*(b-d)*s*s*(.81+.19*sin(26*u))
+    }
+  }
+  // The quick decay and very short rise give a drop a liquid attack.
+  function drop(at,f,level){
+    const n=floor(rate*(.046+R()*.047)),start=floor(at*rate);
+    let phase=0;
+    for(let i=0;i<n;i++){
+      const u=i/(n-1);
+      phase+=TAU*f*(1+.37*u)/rate;
+      out[start+i]+=level*(1-Math.exp(-45*u))*Math.exp(-6*u)*(1-u)*sin(phase)
+    }
+  }
+  if(kind==='bird'){
+    const f=1370+R()*570,p=.008+R()*.005;
+    if(R()<.51){
+      call(0,.23,p,f*.83,f+150,270,24);
+      call(.238,.12,p*.69,f*1.14,f*.92,130,33);
+      call(.363,.2,p*.8,f*.93,f*.79,245,18)
+    }else{
+      call(0,.175,p*.79,f*1.15,f*.86,135,12);
+      const n=3+floor(4*R());
+      for(let i=0;i<n;i++)call(.3+i*.073,.067,p*(1-.09*i),f*.99-i*24,f*1.18-i*37,104,7)
+    }
+    if(R()<.52)call(.79+R()*.24,.31,p*.52,f*.87,f*.68,238,30)
+  }else if(kind==='owl'){
+    const f=320+45*R();
+    call(0,.48,.014,f*.92,f,35,3);
+    call(.83,.88,.012,f,f*.85,34,4)
+  }else if(kind==='leaf'){
+    brush(0,.196,.016,.56);brush(.085,.295,.013,.32);
+    for(let i=0;i<6;i++)brush(.018+R()*.244,.046+R()*.065,.01,.58)
+  }else if(kind==='jump'){
+    call(0,.239,.025,205,524,40)
+  }else if(kind==='hello'){
+    const f=535+65*R();
+    call(0,.174,.023,f,f*1.46,54);
+    call(.158,.24,.018,f*1.35,f*.94,83)
+  }else if(kind==='water'){
+    brush(0,.229,.018,.5);
+    for(let i=0;i<7;i++)drop(.025+.16*R(),320+R()*910,.006+R()*.006)
+  }else if(kind==='pour'){
+    brush(.12,1.31,.021,.64);
+    for(let i=0;i<85;i++){
+      const u=R();
+      drop(.07+u*1.32,415+R()**2*2040,(.004+R()*.009)*(.42+.58*sin(PI*u)))
+    }
+  }
+  const src=ac.createBufferSource();
+  src.buffer=buffer;src.connect(ac.destination);voices.add(src);
+  src.onended=()=>{voices.delete(src);src.disconnect()};
+  src.start()
+}
+function forestAudio(){
+  if(!ac||mute||document.hidden||ac.state!=='running')return;
+  const now=ac.currentTime;
+  if(inside){nextCall=now+4;return}
+  if(now<nextCall||act||down||voices.size)return;
+  soundCue(night?'owl':'bird');
+  nextCall=now+(night?21:10)+Math.random()*(night?21:12)
+}
+function rustle(){soundCue('leaf')}
+function chirp(){soundCue('hello')}
+function hop(){soundCue('jump')}
+function splash(){soundCue('pour')}
 
 const black=0x1e1b20,skin=0xd48177,dark=0x1a1215,white=0xfffaeb;
 const you={x:0,z:1.55,y:0,a:.3},mate={x:-4.23,z:-.88,y:0,a:1},home={x:-2.22,z:-.84},pot={x:2.24,z:.4},patch={x:3.47,z:.05},fruit={x:6.7,z:-3.45};
@@ -108,11 +185,11 @@ function perform(dt,distance){
   }
   if(!inside&&!down){
     if(!night)notice(butterfly,butterfly.y,ease((6.4-length2(you,butterfly))/3.35));
-    notice(mate,1.21,.85*ease((3.7-length2(you,mate))/1.86));
+    notice(mate,hedgehogEyes,.85*ease((3.7-length2(you,mate))/1.86));
     if(!carry)notice(fruit,.47,.89*ease((2.44-length2(you,fruit))/1.29));
-    if(goal&&goal.id&&goal.id!=='return')notice(goal.p,goal.id==='mate'?1.26:.54,1);
+    if(goal&&goal.id&&goal.id!=='return')notice(goal.p,goal.id==='mate'?hedgehogEyes:.54,1);
     if(act==='fly'){focus=butterfly;height=butterfly.y;weight=1}
-    if(act==='give'){focus=mate;height=1.2;weight=1}
+    if(act==='give'){focus=mate;height=hedgehogEyes;weight=1}
   }
   let x=.071*sin(.91*t),y=-.084+.044*cos(t*1.83);
   let interest=0;
@@ -178,14 +255,7 @@ function acting(){
 
 // Isolate the moving figure from the scenery for subpixel ink and depth-tested edges.
 let paintLayer=null;
-function model(){
-  if(buried>.97)return;
-  const a=acting(),m=motion;
-  const base=you.y-waterLevel(you)-buried*1.94;
-  const [cx,mid,q]=project(you.x,base+.91,you.z);
-  const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*(1.47+.55*ease((3.75-reach)/1.4));
-  const x0=max(0,floor(cx-xSpread)),x1=min(W,ceil(cx+xSpread));
-  const y0=max(0,floor(mid-ySpread)),y1=min(H,ceil(mid+ySpread));
+function beginCel(x0,x1,y0,y1){
   if(x1<=x0||y1<=y0)return;
   const scene={pixels,mesh,depth,W,H};
   W=2*(x1-x0);H=2*(y1-y0);
@@ -197,6 +267,66 @@ function model(){
   pixels=paintLayer.pixels;mesh=paintLayer.mesh;depth=paintLayer.depth;
   depth.fill(0,0,min(depth.length,len+2*W));
   const py=2*(cy-y0)+.5,px=scene.W-2*x0+.5,mag=2*F;
+  return {scene,x0,x1,y0,y1,px,py,mag}
+}
+function endCel({scene,x0,x1,y0,y1},id){
+  rig=null;
+  const stride=W;
+  pixels=scene.pixels;mesh=scene.mesh;depth=scene.depth;W=scene.W;H=scene.H;edge=1;
+  const zbuf=paintLayer.depth,paint=paintLayer.pixels,part=paintLayer.mesh;
+  const seam=(piece,p)=>zbuf[p]>0&&(id===8||part[p]>=8&&part[p]<=11)&&part[p]!==piece;
+  const overlaps=(idx,bound)=>zbuf[idx]>0&&zbuf[idx]<bound&&part[idx]===4&&(paint[idx]&255)<40;
+  for(let y=y0;y<y1;y++){
+    let j=2*(y-y0)*stride;
+    for(let i=y*W+x0,end=y*W+x1;i<end;i++,j+=2){
+      const front=depth[i],q0=zbuf[j],q1=zbuf[j+1],q2=zbuf[j+stride],q3=zbuf[j+stride+1];
+      if(q0<=front&&q1<=front&&q2<=front&&q3<=front)continue;
+      // Resolve uniform interiors without testing four subpixels for ink.
+      if(q0>front&&q1>front&&q2>front&&q3>front&&part[j]===4&&
+        paint[j]===paint[j+1]&&paint[j]===paint[j+stride]&&paint[j]===paint[j+stride+1]&&
+        (paint[j]&255)<145){
+        const near=max(q0,q1,q2,q3),lo=near-near*near*.068;
+        if(min(zbuf[j-1],zbuf[j+2],zbuf[j-stride],zbuf[j-stride+1],
+          zbuf[j+stride-1],zbuf[j+stride+2],zbuf[j+2*stride],zbuf[j+2*stride+1])>lo){
+          pixels[i]=paint[j];depth[i]=near;mesh[i]=id;continue
+        }
+      }
+      let v=pixels[i],r=0,g=0,b=0;
+      for(let k=0;k<4;k++){
+        const p=j+(k>>1)*stride+(k&1),q=zbuf[p];
+        let col=v;
+        if(q>front){
+          col=paint[p];
+          const bound=q-q*q*.073;
+          const pink=(col&255)>169&&(col>>8&255)<188;
+          if(zbuf[p-1]<bound||zbuf[p+1]<bound||zbuf[p-stride]<bound||zbuf[p+stride]<bound){
+            // A fine reverse line keeps black limbs readable against the coat.
+            const rim=part[p]!==4&&(col&255)<40&&(overlaps(p-1,bound)||overlaps(p+1,bound)||overlaps(p-stride,bound)||overlaps(p+stride,bound));
+            col=rim?0xff726e66:0xff141016
+          }
+          else if(part[p]>=8&&(seam(part[p],p-1)||seam(part[p],p+1)||seam(part[p],p-stride)||seam(part[p],p+stride)))col=0xff23213f;
+          else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.81)
+        }
+        r+=col&255;g+=col>>8&255;b+=col>>16&255
+      }
+      pixels[i]=0xff000000|(r>>2)|((g>>2)<<8)|((b>>2)<<16);
+      depth[i]=max(front,q0,q1,q2,q3);mesh[i]=id
+    }
+  }
+}
+
+
+function model(){
+  if(buried>.97)return;
+  const a=acting(),m=motion;
+  const base=you.y-waterLevel(you)-buried*1.94;
+  const [cx,mid,q]=project(you.x,base+.91,you.z);
+  const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*(1.47+.55*ease((3.75-reach)/1.4));
+  const x0=max(0,floor(cx-xSpread)),x1=min(W,ceil(cx+xSpread));
+  const y0=max(0,floor(mid-ySpread)),y1=min(H,ceil(mid+ySpread));
+  const layer=beginCel(x0,x1,y0,y1);
+  if(!layer)return;
+  const {px,py,mag}=layer;
   const turn=you.a-viewYaw,ca=cos(turn),sa=sin(turn);
   const right=(you.x-camX)*cs-(you.z-camZ)*sn;
   const forward=(camX-you.x)*sn+(camZ-you.z)*cs;
@@ -242,51 +372,8 @@ function model(){
     berry(0,fruit.y,fruit.z,fruit.scale)
   }
   if(act==='pour'){region=4;can(0,.74+.086*a.pour,.695,.76)}
-  rig=null;
-  const stride=W;
-  pixels=scene.pixels;mesh=scene.mesh;depth=scene.depth;W=scene.W;H=scene.H;edge=1;
-  const zbuf=paintLayer.depth,paint=paintLayer.pixels,part=paintLayer.mesh;
-  const seam=(id,p)=>zbuf[p]>0&&part[p]>=8&&part[p]<=11&&part[p]!==id;
-  const overlaps=(idx,bound)=>zbuf[idx]>0&&zbuf[idx]<bound&&part[idx]===4&&(paint[idx]&255)<40;
-  for(let y=y0;y<y1;y++){
-    let j=2*(y-y0)*stride;
-    for(let i=y*W+x0,end=y*W+x1;i<end;i++,j+=2){
-      const front=depth[i],q0=zbuf[j],q1=zbuf[j+1],q2=zbuf[j+stride],q3=zbuf[j+stride+1];
-      if(q0<=front&&q1<=front&&q2<=front&&q3<=front)continue;
-      // Resolve uniform interiors without testing four subpixels for ink.
-      if(q0>front&&q1>front&&q2>front&&q3>front&&part[j]===4&&
-        paint[j]===paint[j+1]&&paint[j]===paint[j+stride]&&paint[j]===paint[j+stride+1]&&
-        (paint[j]&255)<145){
-        const near=max(q0,q1,q2,q3),lo=near-near*near*.068;
-        if(min(zbuf[j-1],zbuf[j+2],zbuf[j-stride],zbuf[j-stride+1],
-          zbuf[j+stride-1],zbuf[j+stride+2],zbuf[j+2*stride],zbuf[j+2*stride+1])>lo){
-          pixels[i]=paint[j];depth[i]=near;mesh[i]=4;continue
-        }
-      }
-      let v=pixels[i],r=0,g=0,b=0;
-      for(let k=0;k<4;k++){
-        const p=j+(k>>1)*stride+(k&1),q=zbuf[p];
-        let col=v;
-        if(q>front){
-          col=paint[p];
-          const bound=q-q*q*.073;
-          const pink=(col&255)>169&&(col>>8&255)<188;
-          if(zbuf[p-1]<bound||zbuf[p+1]<bound||zbuf[p-stride]<bound||zbuf[p+stride]<bound){
-            // A fine reverse line keeps black limbs readable against the coat.
-            const rim=part[p]!==4&&(col&255)<40&&(overlaps(p-1,bound)||overlaps(p+1,bound)||overlaps(p-stride,bound)||overlaps(p+stride,bound));
-            col=rim?0xff726e66:0xff141016
-          }
-          else if(part[p]>=8&&(seam(part[p],p-1)||seam(part[p],p+1)||seam(part[p],p-stride)||seam(part[p],p+stride)))col=0xff23213f;
-          else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.81)
-        }
-        r+=col&255;g+=col>>8&255;b+=col>>16&255
-      }
-      pixels[i]=0xff000000|(r>>2)|((g>>2)<<8)|((b>>2)<<16);
-      depth[i]=max(front,q0,q1,q2,q3);mesh[i]=4
-    }
-  }
+  endCel(layer,4)
 }
-
 
 const form=[
  [.169,0],[.177,.107],[.194,.194],[.23,.281],[.29,.35],[.362,.397],
@@ -655,48 +742,149 @@ function arms(a){
   }
 }
 
-function companion(){
-  place(mate.x,mate.y-waterLevel(mate),mate.z,mate.a,.98);edge=1;
-  // Short ink strokes following a continuous curved back, including the crown.
-  const n=0x79645b,face=0xbfa79a;
-  for(let i of [-1,1])ball(.18*i,.075,.09+i*mate.step,.155,.078,.185,black,14);
-  const back=[[.07,0],[.1,.24],[.18,.39],[.31,.48],[.49,.514],[.66,.51],[.88,.472],
-    [1.12,.451],[1.32,.438],[1.45,.403],[1.56,.337],[1.637,.241],[1.692,.121],[1.708,0]];
-  lathe(0,0,0,back,n,32,null,.04);
-  lathe(0,0,0,[[.207,0,0,.38],[.239,.146,.069,.389],[.342,.244,.117,.376],
-    [.512,.298,.156,.371],[.698,.281,.154,.36],[.93,.233,.148,.34],
-    [1.04,.265,.161,.325],[1.177,.32,.184,.333],[1.29,.315,.152,.333],
-    [1.366,.249,.107,.323],[1.39,.113,.044,.338],[1.394,0,0,.346]],face,26,null,.025);
-  for(let j=0;j<4;j++){
-    const start=[3,5,7,9][j],spread=[1.93,2.1,2.2,PI][j],count=j===3?19:13;
-    for(let i=0;i<count;i++){
-      const a=PI+spread*(2*(i+.33*(j%2))/count-1),dx=sin(a),dz=cos(a);
-      const [y,r]=back[start],[h,w]=back[start+1];
-      const v=.22+.13*cos(i*12+j),u=1;
-      const point=s=>[dx*(mix(r,w,s)+.006),mix(y,h,s),dz*(mix(r,w,s)+.006)];
-      tube(point(v),point(u),.004,.011,0x3e2d29,5);
-      if(j===3){
-        const mid=[dx*.342,1.56,dz*.342],tip=[dx*.247,1.641,dz*.247];
-        tube(point(u),mid,.011,.01,0x3e2d29,5);
-        tube(mid,tip,.01,.006,0x3e2d29,5)
+// Both actors use the same scratch buffer in turn. Bound it by the projection
+// of the entire local box, including the paws, so screen edges never act as a rim.
+const hedgehogHeight=1.86,hedgehogEyes=1.363;
+const mantle=[
+  [.045,0,0,0],[.069,.18,.18,0],[.108,.29,.29,0],[.18,.39,.39,0],
+  [.275,.469,.461,0],[.392,.516,.506,0],[.545,.541,.515,0],[.68,.535,.508,0],
+  [.86,.492,.478,0],[1.045,.457,.448,0],[1.19,.45,.436,0],
+  [1.32,.455,.442,.004],[1.428,.463,.465,.023],[1.452,.468,.509,.047],
+  [1.535,.455,.493,.045],[1.615,.418,.439,.032],[1.688,.368,.384,.029],
+  [1.748,.306,.327,.023],[1.795,.239,.253,.019],[1.83,.166,.178,.017],
+  [1.852,.088,.09,.015],[hedgehogHeight,0,0,.014]
+];
+// Pen marks start on the shell's projected outline. Intersect the actual
+// meridians and rings, even outside the viewport. Only colour shell samples,
+// before the bib, arms and props, with no change to depth or silhouette.
+function quills(rows){
+  const high=vertex(0,1.402,.02),low=vertex(0,.526,0);
+  if(high[2]<=0||low[2]<=0)return;
+  const tilt=atan2(high[0]-low[0],max(.001,low[1]-high[1]));
+  const lean=clip((low[1]-high[1])/(F*(high[2]+low[2])*.876));
+  const across=new Float64Array(rows[0].length);
+  function hatch(base,angle,id){
+    const dx=sin(angle+tilt),dy=-cos(angle+tilt),[x,y,q]=base;
+    let reach=0;
+    for(let j=0;j<rows.length;j++){
+      const row=rows[j];
+      let p=row[row.length-1],prev=(p[0]-x)*dy-(p[1]-y)*dx;
+      for(let k=0;k<row.length;k++){
+        const a=row[k],side=(a[0]-x)*dy-(a[1]-y)*dx;
+        if((side<0)!==(prev<0)){
+          const f=side/(side-prev);
+          reach=max(reach,(mix(a[0],p[0],f)-x)*dx+(mix(a[1],p[1],f)-y)*dy)
+        }
+        const b=across[k];
+        if(j&&(side<0)!==(b<0)){
+          const f=side/(side-b),v=rows[j-1][k];
+          reach=max(reach,(mix(a[0],v[0],f)-x)*dx+(mix(a[1],v[1],f)-y)*dy)
+        }
+        across[k]=side;prev=side;p=a
       }
     }
-  }
-  for(let side of [-1,1]){
-    ball(side*.254,1.332,.323,.082,.084,.06,face,12);
-    ball(side*.084,1.213,.514,.022,.042,.016,dark,10);
-    const arm=[.43*side,.832,.138],end=t-eaten<1.6?[side*.172,.88,.574]:[side*.405,.547,.302];
-    tube(arm,end,.105,.093,n,12);
-    ball(...end,.112,.12,.099,face,14);
-    for(let j=-1;j<1;j++){
-      const x=end[0]+j*.052+.025;
-      tube([x,end[1]-.1,end[2]+.057],[x-.009*side,end[1]-.043,end[2]+.096],.007,.004,0x5c4234,4)
+    const scale=2*F*q,len=min(reach*.45,scale*(.146+.016*sin(19.73*id)+.007*cos(5.1*id)));
+    if(len<.5)return;
+    const ax=x+(reach+.65)*dx,ay=y+(reach+.65)*dy;
+    const width=max(.73,.0081*scale),tx=ax-dx*(len+.65),ty=ay-dy*(len+.65);
+    const l=max(0,floor(min(ax,tx)-width-1)),r=min(W,ceil(max(ax,tx)+width+1));
+    const top=max(0,floor(min(ay,ty)-width-1)),bot=min(H,ceil(max(ay,ty)+width+1));
+    for(let v=top;v<bot;v++)for(let u=l;u<r;u++){
+      const i=v*W+u;
+      if(!depth[i])continue;
+      const s=clip(((ax-u)*dx+(ay-v)*dy)/(len+.65));
+      const d=hypot(u-mix(ax,tx,s),v-mix(ay,ty,s));
+      if(d<width+.5)pixels[i]=blend(pixels[i],0xff20141e,clip(.5+width*(1-.39*s)-d)*.94)
     }
   }
-  tube([0,1.10,.431],[0,1.148,.685],.096,.026,face);
-  ball(0,1.149,.676,.059,.046,.048,black,9);
-  stroke([[-.09,1.04,.499],[0,.988,.506],[.09,1.04,.499]],.013,dark);
-  if(t-eaten<1.6)berry(0,.96,.62,1)
+  for(let i=-5;i<=5;i++)hatch(high,i*PI/10+.023*sin(4*i),i);
+  for(let side of [-1,1])for(let i=1;i<=6;i++){
+    const u=(i+.075*sin(i*7.8+side))/7;
+    hatch(high.map((a,j)=>mix(a,low[j],u)),side*(PI*.5+(.47-u)*.42*lean+.035*cos(i*7.5+side)),side*(i+5))
+  }
+  for(let i=-5;i<=5;i++)hatch(low,PI+i*PI/10+.023*cos(2*i),i+19)
+}
+function companion(){
+  const base=mate.y-waterLevel(mate),turn=mate.a-viewYaw,A=cos(turn),B=sin(turn);
+  const x=(mate.x-camX)*cs-(mate.z-camZ)*sn,z=(camX-mate.x)*sn+(camZ-mate.z)*cs;
+  let left=W,right=0,top=H,bot=0;
+  for(let d of [z-.82,z+.82])for(let y of [base-.02,base+hedgehogHeight+.01]){
+    const q=F/max(.125,d*cp-(y-camY)*sp),v=cy-(d*sp+(y-camY)*cp)*q;
+    left=min(left,W*.5+(x-.82)*q);right=max(right,W*.5+(x+.82)*q);
+    top=min(top,v);bot=max(bot,v)
+  }
+  const layer=beginCel(max(0,floor(left-2)),min(W,ceil(right+2)),max(0,floor(top-2)),min(H,ceil(bot+2)));
+  if(!layer)return;
+  const {px,py,mag}=layer;
+  rig=(u,h,v)=>{
+    const d=z+u*B-v*A,b=base+h-camY,q=1/(d*cp-b*sp||1e-8);
+    return [px+(x+u*A+v*B)*mag*q,py-(d*sp+b*cp)*mag*q,q]
+  };
+  const n=0x806e69,face=0xcbb4ab,ink=0x27191e;
+  edge=4;
+  const rows=[];
+  for(const [h,w,r,f] of mantle){
+    const row=[],last=rows[rows.length-1];
+    for(let i=0;i<36;i++){
+      const a=i*TAU/36;
+      row.push(vertex(w*sin(a),h,f+r*cos(a)))
+    }
+    if(last)for(let i=0;i<36;i++){
+      const j=(i+1)%36;
+      quad(last[i],last[j],row[j],row[i],tint(n,.994+.008*sin((i+.5)*TAU/36)))
+    }
+    rows.push(row)
+  }
+  if(z>.65&&rows.every(row=>row.every(p=>p[2]>0&&p[2]<=8)))quills(rows);
+  // A single continuous pale patch reaches from the belly to the ears.
+  const bib=[[.185,.035],[.195,.214],[.225,.381],[.275,.516],[.34,.62],[.392,.681],[.49,.733],[.545,.75],[.615,.748],[.68,.74],
+    [.76,.729],[.86,.694],[.96,.683],[1.045,.681],[1.117,.67],[1.19,.686],[1.235,.741],[1.32,.877],[1.386,.913],[1.428,.916],[1.442,.918]];
+  // Favour a three-quarter view when seen in profile, as for the mole.
+  const facing=turn+atan2(x,z),bias=-.703*sin(facing)*abs(sin(facing))*ease((cos(facing)+.945)/.87);
+  let last;
+  for(const [h,span] of bib){
+    const k=mantle.findIndex(p=>p[0]>=h),a=mantle[k-1],b=mantle[k],s=(h-a[0])/(b[0]-a[0]);
+    const row=[],w=mix(a[1],b[1],s)+.009,r=mix(a[2],b[2],s)+.009,f=mix(a[3],b[3],s);
+    for(let i=0;i<=26;i++){
+      const t=i/13-1,theta=t*span+bias*(.55+.45*ease((h-.65)/.57));
+      row.push(vertex(w*sin(theta),h-.043*t*t*ease((h-1.21)/.22),f+r*cos(theta)));
+      if(i&&last)quad(last[i-1],last[i],row[i],row[i-1],color(face))
+    }
+    last=row
+  }
+  const eating=t-eaten<1.6;
+  edge=5;
+  for(const side of [-1,1]){
+    edge=5;ball(side*.196,.055,.103+side*mate.step,.165,.062,.197,black,16);
+    edge=8;
+    const arm=[.373*side,.978,.145],elbow=[side*.539,.791,.197-side*mate.step*.7];
+    const hand=eating?[side*.172,1.017,.614]:[side*.621,.649,.321-side*mate.step];
+    if(eating){elbow[0]=side*.449;elbow[1]=.81;elbow[2]=.398}
+    ball(...arm,.09,.09,.09,n,12);
+    tube(arm,elbow,.09,.092,n,12);ball(...elbow,.093,.092,.093,n,12);
+    tube(elbow,hand,.092,.081,n,12);
+    edge=9;ball(...hand,.103,.106,.091,face,14);
+    for(let j=-1;j<=1;j++){
+      const u=hand[0]+side*j*.057;
+      const p=[u,hand[1]-.042,hand[2]+.028],end=[u+side*(.033+.018*j),hand[1]-.131+.016*abs(j),hand[2]+.049];
+      tube(p,end,.035,.027,face,8);ball(...end,.027,.028,.027,face,8)
+    }
+    ball(hand[0]-.083*side,hand[1]+.014,hand[2]+.067,.046,.039,.046,face,10)
+  }
+  const body=rig,co=cos(bias),si=sin(bias);
+  rig=(u,h,v)=>body(u*co+v*si,h,v*co-u*si);
+  edge=4;
+  const blink=ease((abs((t+1.6)%4.63-2.315)-.019)/.056);
+  for(const side of [-1,1]){
+    ball(side*.352,1.298,.304,.063,.078,.051,face,14);
+    ball(side*.073,hedgehogEyes,.469,.033-.012*blink,.007+.029*blink,.021,ink,12)
+  }
+  tube([0,1.276,.419],[0,1.299,.557],.044,.021,face,14);
+  ball(0,1.302,.557,.057,.03,.046,ink,14);
+  stroke([[-.082,1.217,.454],[-.046,1.186,.459],[0,1.174,.463],[.046,1.186,.459],[.082,1.217,.454]],.009,ink);
+  rig=body;edge=5;
+  if(eating)berry(0,1.072,.66,1);
+  endCel(layer,8)
 }
 function can(x,y,z,s){
   const blue=0x3c6086;
