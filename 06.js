@@ -39,6 +39,12 @@ function populate(){
   ]){
     trees.push({x,z,h,r:h*.025,seed:pine()*57,spruce:true})
   }
+  // A low fern at selected roots, independent of the meadow seed.
+  const fernSeed=rand(6218);
+  for(const o of trees)if(o.spruce&&fernSeed()>.25){
+    const a=atan2(-o.x,-o.z)+1.55*(fernSeed()-.5),d=o.r*(1.04+fernSeed()*.28);
+    ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),a,h:.52+fernSeed()*.39})
+  }
   const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
     const a=R()*TAU,r=3.3+R()*10,x=sin(a)*r,z=cos(a)*r;
@@ -515,9 +521,9 @@ function paintSprays(){
   for(let n=0;n<64;n++){
     const start=n*1024,count=6+floor(n/4);
     for(let j=0;j<count;j++){
-      const centre=(j+.26+.48*R())/count;
-      const radius=(.21+.29*R())/count;
-      const drop=(.43+.56*R())*(.87+.13*cos(j*2.7+n));
+      const centre=(j+.33+.35*R())/count;
+      const radius=(.202+.162*R())/count;
+      const drop=(.60+.39*R())*(.87+.13*cos(j*2.7+n));
       for(let k=max(0,floor((centre-radius)*1024));k<=min(1023,ceil((centre+radius)*1024));k++){
         const s=(k/1024-centre)/radius;
         const v=drop*sqrt(max(0,1-s*s));
@@ -529,25 +535,51 @@ function paintSprays(){
 paintSprays();
 function growFir(o){
   const next=rand(floor(o.seed*2304)),whorls=[];
-  const phase=next()*TAU,base=5.68+next()*.48,levels=Math.round((o.h-base)/1.04);
-  const dye=[0x17342a,0x243b23,0x18392e,0x263e2c][floor(next()*4)];
-  o.low=o.h;o.crown=0;
+  const phase=next()*TAU,base=5.20+next()*.24,levels=Math.round((o.h-base)/1.1);
+  const dye=[0x103124,0x19371f,0x10352b,0x1e3926][floor(next()*4)];
+  // The dense inner sprays join around the trunk. Their irregular lower
+  // hem also closes the underside when the player looks up from the roots.
+  const heart=rand(floor(o.seed*871)+391),shell=[],faces=[];
+  const sides=9,rows=9;
+  const tip=(x,y,z)=>{shell.push(x,y,z);return shell.length/3-1};
+  const baseY=base-.78;
+  const foot=tip(0,baseY,0),top=tip(0,o.h,0);
+  let prev;
+  for(let j=0;j<rows;j++){
+    const v=j/rows,y=mix(baseY,o.h,v),row=[];
+    for(let i=0;i<sides;i++){
+      const a=i*TAU/sides+phase+.22*(heart()-.5);
+      const r=o.h*(.061+.012*heart())*(1-v)**.76;
+      row.push(tip(sin(a)*r,y+(heart()-.5)*(j?.65:.32),cos(a)*r))
+    }
+    for(let i=0;i<sides;i++){
+      const k=(i+1)%sides,col=tint(dye,.79+.09*heart());
+      if(j)faces.push(prev[i],prev[k],row[i],col,prev[k],row[k],row[i],col);
+      else faces.push(foot,row[k],row[i],col);
+      if(j===rows-1)faces.push(row[i],row[k],top,col)
+    }
+    prev=row
+  }
+  while(firScreen.length<shell.length/3)firScreen.push([0.,0.,0.,0.,0.]);
+  o.heart={xyz:new Float32Array(shell),faces:new Int32Array(faces),screen:firScreen,lo:baseY-.16,hi:o.h,r:o.h*.074};
+  o.stem=base;
+  o.low=o.heart.lo;o.crown=o.heart.r;
   for(let j=0;j<levels;j++){
-    const f=1-(1-j/levels)**1.22;
-    const y=mix(base,o.h-.28,f)+.31*(next()-.5);
-    const span=.212*o.h*(1-f)**.74*(.94+.13*next());
-    const angle=PI*.5+.27*sin(j*1.37+phase)+.25*cos(phase);
+    const f=1-(1-j/levels)**1.14;
+    const y=mix(base,o.h-.28,f)+.16*(next()-.5);
+    const span=.24*o.h*(1-f)**.58*(.96+.09*next());
+    const angle=PI*.5+.22*sin(j*1.37+phase)+.245*cos(phase);
     const points=[],strips=[],uv=[];
     function point(x,y,z,u,v){
       points.push(x,y,z);uv.push(u,v);return points.length/3-1
     }
     for(let k=0;k<6;k++){
-      const a=angle+k*TAU/6+.19*(next()-.5),sa=sin(a),ca=cos(a);
-      const len=span*(k%3===0?.925+.133*next():.51+.31*next());
+      const a=angle+k*TAU/6+.14*(next()-.5),sa=sin(a),ca=cos(a);
+      const len=span*(k%3===0?.94+.096*next():.60+.26*next());
       const root=y+.16*(next()-.5),offset=.2*(next()-.5);
-      const slope=.202+.037*next(),lift=.063+.056*next(),bend=(next()-.5)*.175;
-      const thick=min(.93,len*.183),shade=.87+.23*next()+.055*sa;
-      const steps=3+ceil(len*1.25);
+      const slope=.183+.031*next(),lift=.052+.046*next(),bend=(next()-.5)*.175;
+      const thick=min(1.41,span*.282),shade=.87+.15*next()+.048*sa;
+      const steps=3+ceil(len*.785);
       const pos=(u,h,v,s,t)=>point(u*sa+v*ca,h,u*ca-v*sa,s,t);
       const masks=[],inks=[];
       for(let i=0;i<2;i++){
@@ -558,15 +590,20 @@ function growFir(o){
       // One centre shared by both sides. Each strip stores only its end
       // index, two pigment colours and two offsets into the brush table.
       for(let i=0;i<=steps;i++){
-        const t=i/steps,u=len*t,p=1-t,w=len*(.055+.026*sin(t*PI))*p**.74;
-        const h=root-len*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
-        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.43+.028)*(.96+.085*next())*min(1,p*16);
-        const drop=(.087+.253*sqrt(p))*min(1,len/4)*min(1,p*7);
-        const s=t*1023,under=max(0,s-1023*(drop+.87*m)*1.12/len);
+        const t=i/steps,u=len*t,p=1-t,w=span*(.157+.042*sin(t*PI))*p**1.80;
+        const h=root-min(len,j===0?3.8:5.52)*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
+        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.48+.028)*(.96+.085*next())*min(1,p*16);
+        const drop=(.245+.404*sqrt(p))*min(1,len/3)*min(1,p*6)*(j===0?.87:1);
+        const s=t*1023,under=max(0,s-1023*(drop+.87*m)*.92/len);
         const width=w*1.09+drop*.28;
-        pos(u,h+.54*m,v,s,-.87*m/max(.015,drop));
-        pos(u,h-.33*m-drop,v-width,under,1);
-        pos(u,h-.33*m-drop,v+width,under,1)
+        // Keep the low needles clear of the camera at the top of a jump.
+        // Ease the sweep into the hem once, in local space.
+        const fringe=h-.21*m-drop;
+        const low=4.31+.085*sin(a*3+phase+t*4);
+        const hem=fringe<low+.22?low+.055*clip(1+(fringe-low)/.22,0,2)**2:fringe;
+        pos(u,max(h+.66*m,hem),v,s,-.87*m/max(.015,drop));
+        pos(u,hem,v-width,under,1);
+        pos(u,hem,v+width,under,1)
       }
       strips.push(points.length/3,inks[0],inks[1],masks[0],masks[1])
     }
@@ -591,21 +628,22 @@ function firVisible(d,side,r,lo,hi){
     (d+r)*(F*sp+(H-cy)*cp)+((bottom>0?hi:lo)-camY)*bottom>=0
 }
 function fir(o,d,side){
-  const {x,z,r,h}=o;
-  if(firVisible(d,side,r*1.41,-.045,h)){
+  const {x,z,r,heart}=o;
+  if(firVisible(d,side,heart.r,heart.lo,heart.hi))stamp(heart,o,0,5,1);
+  if(firVisible(d,side,r*1.41,-.045,o.stem)){
     place(x,0,z);
     const barkMap=woods[floor(o.seed)%woods.length];
     let last;
-    for(const [y,w] of [[-.045,1.28],[.28,1.08],[.76,.99],[h*.32,.74],[h*.64,.435],[h*.88,.18],[h,.005]]){
+    for(const [y,w] of [[-.045,1.10],[.28,.92],[.83,.77],[2.65,.655],[o.stem,.55]]){
       const row=[];
       for(let k=0;k<=14;k++){
         const a=k*TAU/14,R=r*w*(1+.042*sin(5*a+o.seed+y*.33));
         const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/14,493-y*62);
         row.push(p);
         if(k&&last){
-          const shade=.56+.10*sin(a);
-          woodFace(last[k-1],last[k],p,shade,0,barkMap);
-          woodFace(last[k-1],p,row[k-1],shade,0,barkMap)
+          const shade=.42+.084*sin(a);
+          woodFace(last[k-1],last[k],p,shade,0,barkMap,-1);
+          woodFace(last[k-1],p,row[k-1],shade,0,barkMap,-1)
         }
       }
       last=row

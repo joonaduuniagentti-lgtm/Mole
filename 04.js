@@ -525,6 +525,9 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
         pigment=lerp8(lerp8(surface[off],surface[off+h],f),lerp8(surface[off+l],surface[off+h+l],f),((V-j)*256)|0)
       }
       let col=lerp8(pigment,glaze,opacity);
+      // Spruce bark enters the green shade of the lowest whorl. Use the
+      // vertical bark coordinate so the wash also follows clipped faces.
+      if(offset<0&&V<376)col=lerp8(col,0xff192a0c,(206*ease((376-V)/143))|0);
       pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;depth[i]=q;mesh[i]=2
     }
   }
