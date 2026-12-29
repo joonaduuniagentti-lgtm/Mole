@@ -18,70 +18,136 @@ function place(x=0,y=0,z=0,a=0,s=1){
 // Keep controls in the player's requested frame. Ease only the correction,
 // on simulation ticks, so extra draws and pointer picking never move the camera.
 let viewYaw=0,reach=5.1;
-const boom={side:0,pull:0,turn:0,previous:0,hold:0,manual:false,ceiling:.74,wait:0};
+const boom={lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
 function clearBoom(){
-  boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.manual=false;boom.ceiling=.74;boom.wait=0
+  boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
 }
-// Start each intentional look from what is on screen. Once the player
-// stops dragging, keep their chosen direction until they start walking.
+// Take over the current view once at the start of a gesture. Repeated
+// pointer events must not add the obstacle correction to the user's yaw.
 function takeOrbit(){
-  yaw+=boom.side;boom.side=0;boom.manual=true
+  if(!boom.turn){yaw+=boom.side+boom.lag;boom.previous=yaw;boom.side=boom.lag=0}
+  boom.turn=.16
 }
 function dampView(from,to,rate,speed,dt){
   const step=speed*dt;
   return abs(from-to)<.00015?to:from+clip((to-from)*(1-Math.exp(-rate*dt)),-step,step)
 }
 const nearby=[];
-const barkRadius=o=>o.r*(o.spruce?.90:1.13);
-function advanceBoom(dt){
+const closestArm=2.24;
+const barkRadius=o=>o.r*(o.spruce?1.09:1.16);
+// Sweep a disc from the target to the lens. With a soft shoulder the
+// camera starts to shorten before the ray becomes tangent to the trunk.
+function freeArm(s,c,soft,dx=0,dz=0){
+  let free=dist;
+  for(const o of nearby){
+    const x=o.x-you.x-dx,z=o.z-you.z-dz,d=x*s+z*c;
+    if(d<=0)continue;
+    const r=barkRadius(o)+.255,w=abs(x*c-z*s);
+    if(w>r+soft)continue;
+    const end=d-r+.42*min(w,r)**2/r;
+    const k=soft?ease((r+soft-w)/soft):1;
+    free=min(free,mix(dist,max(closestArm,end),k))
+  }
+  return free
+}
+function advanceBoom(dt,vx=0,vz=0){
   const b=boom;
-  const steering=abs(yaw-b.previous)>.00025||look?.drag||recenter||orbitRate||panTail;
+  const spin=yaw-b.previous;
   b.previous=yaw;
-  b.turn=steering?.18:max(0,b.turn-dt);
-  if(steering)b.manual=true;
-  else if(moving&&!b.turn)b.manual=false;
+  const turning=abs(spin)>.00025||recenter||orbitRate||panTail;
+  b.turn=turning?.15:max(0,b.turn-dt);
   nearby.length=0;
-  const R=dist+3.8;
+  const R=dist+4;
   for(const o of trees){
     const x=o.x-you.x,z=o.z-you.z;
     if(x*x+z*z<R*R)nearby.push(o)
   }
-  // Score a small fan of sight corridors. Prefer the original heading and
-  // stay on the same side of an obstacle if two openings are nearly tied.
+  // Prefer an open corridor on either side. Test the end of the arm as
+  // well as the segment. Penalise crossing a trunk to reach a similar gap.
   let best=Infinity,goal=0;
-  const count=nearby.length&&!b.manual?6:0;
-  for(let i=-count;i<=count;i++){
-    const a=i*.05,s=sin(yaw+a),c=cos(yaw+a);
-    let loss=0;
+  const n=nearby.length?24:0;
+  const span=b.turn?.085:.66;
+  for(let i=-n;i<=n;i++){
+    const a=span*i/24,s=sin(yaw+a),c=cos(yaw+a);
+    let margin=2;
     for(const o of nearby){
       const x=o.x-you.x,z=o.z-you.z,d=x*s+z*c;
       if(d<=0)continue;
       const side=x*c-z*s,back=max(0,d-dist);
-      const gap=sqrt(side*side+back*back)-barkRadius(o);
-      loss+=ease((1.05-gap)/1.30)*ease(d/1.65)
+      margin=min(margin,sqrt(side*side+back*back)-barkRadius(o))
     }
-    const cost=loss+4*a*a+1.6*(a-b.side)**2;
+    const blocked=max(0,(turning?.68:.84)-margin);
+    const cost=a*a+.66*(a-b.side)**2+blocked*(1.9+.38*blocked);
     if(cost<best){best=cost;goal=a}
   }
-  b.side=dampView(b.side,goal,goal?9:5.4,goal?.81:.59,dt);
-  // A soft shoulder on the sides prevents pumping at tangencies. A floor
-  // on the arm protects the framing when the target backs up to the trunk.
-  const s=sin(yaw+b.side),c=cos(yaw+b.side);
-  let pull=0;
-  for(const o of nearby){
-    const x=o.x-you.x,z=o.z-you.z,d=x*s+z*c;
-    if(d<=0)continue;
-    const r=barkRadius(o),side=abs(x*c-z*s);
-    const gap=d-r-.38,amount=dist-gap;
-    const travel=amount>.65?amount:max(0,amount+.65)**2/2.6;
-    pull=max(pull,min(travel,dist*.42,max(0,dist-3.63))*ease((r+.82-side)/1.13)*ease(d/1.35))
+  const last=yaw-spin+b.side+b.lag;
+  b.side=dampView(b.side,goal,goal?14:7,b.turn?.76:1.55,dt);
+  const want=yaw+b.side;
+  let actual=want+dampView(b.lag,0,10,1.56,dt);
+  let s=sin(actual),c=cos(actual);
+  const hard=freeArm(s,c,0);
+  let desired=min(freeArm(s,c,.29),freeArm(sin(want),cos(want),.29));
+  // Anticipate a continuing orbit. Release slowly through narrow openings.
+  const rate=clip(spin/max(dt,.0001),-3.6,3.6);
+  if(rate||abs(b.side)>.48||abs(goal-b.side)>.28){
+    for(let i=1;i<=4;i++){
+      const time=i*.06;
+      const ahead=yaw+b.side+clip(goal-b.side,-time,time)+rate*time;
+      const limit=freeArm(sin(ahead),cos(ahead),.33,vx*time,vz*time);
+      desired=min(desired,limit+max(0,time-.09)*7)
+    }
   }
-  if(pull>=b.pull&&pull>.02)b.hold=b.turn?.55:.18;
+  // Check whether a gap between two trunks is about to close. Look
+  // ahead along the actual walk and allow either side to stay open.
+  if((vx||vz)&&nearby.length>1){
+    for(let i=1;i<=5;i++){
+      const time=i*.067;
+      let space=0;
+      for(let j=-2;j<=2&&space<dist;j++){
+        const a=actual+time*.72*j;
+        space=max(space,freeArm(sin(a),cos(a),.24,time*vx,time*vz))
+      }
+      desired=min(desired,space+max(0,time-.08)*6)
+    }
+  }
+  // Once a sweep catches a tangent, pay down the remaining clearance
+  // at a bounded speed. Do not stall at an asymptotic contact point.
+  if(abs(b.lag)>.005)desired=max(closestArm,min(desired,hard-.44));
+  const pull=dist-desired;
+  if(pull>=b.pull&&pull>.02)b.hold=.10;
   else b.hold=max(0,b.hold-dt);
-  if(pull>=b.pull||!b.hold)b.pull=dampView(b.pull,pull,pull>b.pull?10:4.8,b.turn?3:4.7,dt)
+  if(hard<dist-b.pull)b.pull+=min(8.6*dt,dist-hard-b.pull);
+  else if(pull>=b.pull||!b.hold)b.pull=dampView(b.pull,pull,pull>b.pull?17:5.8,pull>b.pull?8.6:4.7,dt);
+
+  // At a sudden turn into a nearby obstacle, let the lens glide up
+  // to the tangent while the arm is folding. Catch up after clearing it.
+  b.pull=clip(b.pull,0,dist-closestArm);
+  if(dist-b.pull>hard){
+    const fits=a=>freeArm(sin(a),cos(a),0)>=dist-b.pull;
+    const delta=last-actual;
+    // While strafing, the old angle may already intersect the trunk.
+    // Slide along its silhouette instead of snapping to minimum length.
+    let safe=last;
+    if((vx||vz)&&!fits(last)){
+      for(let i=1;i<=6;i++){
+        const step=i*dt*.94;
+        if(fits(last+step)){safe=last+step;break}
+        if(fits(last-step)){safe=last-step;break}
+      }
+    }
+    if(abs(delta)<1.15&&fits(safe)){
+      let ok=safe,stop=actual;
+      for(let i=0;i<8;i++){
+        const mid=(ok+stop)*.5;
+        if(fits(mid))ok=mid;else stop=mid
+      }
+      actual=ok;s=sin(ok);c=cos(ok)
+    }else b.pull=dist-hard
+  }
+  b.lag=actual-want;
   // Duck immediately for clearance. Recover gently, without peeking
   // up through each brief opening in the canopy during a fast pan.
-  const limit=canopyTilt(you,s,c,max(3.63,dist-b.pull));
+  const limit=canopyTilt(you,s,c,max(closestArm,dist-b.pull));
   if(limit<pitch&&limit<=b.ceiling){
     b.ceiling=limit;b.wait=.16
   }else if(b.wait>0)b.wait=max(0,b.wait-dt);
@@ -117,26 +183,30 @@ function canopyTilt(p,sn,cs,reach){
   return tilt
 }
 function viewpoint(p){
-  viewYaw=yaw+(inside?0:boom.side);
+  viewYaw=yaw+(inside?0:boom.side+boom.lag);
   sn=sin(viewYaw);cs=cos(viewYaw);
-  reach=inside?dist:max(3.63,dist-boom.pull);
+  reach=inside?dist:max(closestArm,dist-boom.pull);
   const tilt=inside?pitch:min(boom.ceiling,canopyTilt(p,sn,cs,reach));
   cp=cos(tilt);sp=sin(tilt);
-  F=baseF*min(1,reach/min(dist,4.14));
+  // Keep a real increase in subject size as the camera moves in.
+  // Limit magnification only at close range and leave headroom for a jump.
+  const tight=ease((3.86-reach)/1.62);
+  const safe=3.48+tight*(.10+1.25*ease(((p.y||0)-.12)/1.06)+1.2*sp);
+  F=baseF*min(1,reach/safe);
   camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+reach*sp/cp;
   // A soft framing margin for jumps at close zoom. Slide the image down
   // a little without moving the lens into a bough or changing its angle.
-  const follow=inside?0:.214*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
+  const follow=inside?0:.24*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
   cy=H*(inside?.633:.49+follow)
 }
-// Only an unavoidable foreground trunk can be cut away. Use the actual
-// line of sight every frame, including instantaneous reversals of input.
+// A trunk beyond a shortened arm cannot hide the player. Cut away
+// only an obstruction within the closest playable framing distance.
 function barkOpacity(o){
   const x=o.x-you.x,z=o.z-you.z,u=x*sn+z*cs;
-  if(u<=0||u>reach+o.r*1.25+1)return 1;
+  if(u<=0)return 1;
   const side=x*cs-z*sn,behind=max(0,u-reach);
   const gap=sqrt(side*side+behind*behind)-barkRadius(o);
-  return 1-ease((.86-gap)/.68)*ease(u/.86)
+  return ease((gap-.045)/.205)
 }
 function project(x,y,z){
   const dx=x-camX,dz=z-camZ,dy=y-camY,d=-dx*sn-dz*cs;

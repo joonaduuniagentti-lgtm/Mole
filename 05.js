@@ -183,7 +183,7 @@ function model(){
   const a=acting(),m=motion;
   const base=you.y-waterLevel(you)-buried*1.94;
   const [cx,mid,q]=project(you.x,base+.91,you.z);
-  const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*1.47;
+  const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*(1.47+.55*ease((3.75-reach)/1.4));
   const x0=max(0,floor(cx-xSpread)),x1=min(W,ceil(cx+xSpread));
   const y0=max(0,floor(mid-ySpread)),y1=min(H,ceil(mid+ySpread));
   if(x1<=x0||y1<=y0)return;

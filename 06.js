@@ -1292,7 +1292,7 @@ function update(dt){
     const rel=atan2(sin(you.a-yaw),cos(you.a-yaw));
     if(abs(rel)>1.10&&!look&&!recenter&&!panTail&&!orbitRate&&!keys.has('KeyQ')&&!keys.has('KeyR'))yaw+=Math.sign(rel)*(abs(rel)-.98)*(1-Math.exp(-dt*3.1))
   }
-  if(act==='hi')you.a=rotate(you.a,yaw+boom.side,dt*6);
+  if(act==='hi')you.a=rotate(you.a,yaw+boom.side+boom.lag,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
   vy-=dt*11;you.y+=vy*dt;
   if(you.y<0){if(vy< -2&&!stir(you.x,you.z))stepSound();you.y=0;vy=0}
@@ -1302,7 +1302,7 @@ function update(dt){
   while(ripples.length&&t-ripples[0].t>1.25)ripples.shift();
   if(inside)return;
   if(!down&&you.y<.03)limit(you);
-  advanceBoom(dt);
+  advanceBoom(dt,(you.x-prevX)/dt,(you.z-prevZ)/dt);
   const d=length2(you,mate);
   mate.a=rotate(mate.a,angle(mate,you),1-Math.exp(-dt*4));
   mate.step=0;mate.y=0;
