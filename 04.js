@@ -9,7 +9,7 @@ function tint(v,k){
 function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
-let fidelity=1,W,H,F,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
+let fidelity=1,W,H,F,baseF,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
 let meshWords;
 let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
@@ -39,8 +39,26 @@ function viewpoint(p){
     tilt=min(maxTilt,max(tilt,desired)+(overlap?overlap*overlap/(4*blendWidth):0))
   }
   cp=cos(tilt);sp=sin(tilt);
-  const reach=radius*cp;
-  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+radius*sp;
+  // If the high end of the camera boom crosses a crown, shorten the boom
+  // along its existing sightline. Never deform a tree or overwrite user zoom.
+  let arm=radius;
+  if(!inside)for(const o of trees){
+    if(!o.spruce)continue;
+    const safe=(o.low-.32-1.09)/sp;
+    if(safe>=radius)continue;
+    const dx=o.x-p.x,dz=o.z-p.z;
+    const nearest=clip(dx*sn+dz*cs,safe*cp,radius*cp);
+    const gap=hypot(dx-nearest*sn,dz-nearest*cs)-o.crown;
+    // When the view starts outside the canopy, keep the full clear run to
+    // its edge. This preserves a wide overhead view in the middle of the glade.
+    const entry=(hypot(dx,dz)-o.crown-.42)/cp;
+    arm=min(arm,mix(clip(entry,safe,radius),radius,ease((gap-.42)/2.8)))
+  }
+  // Keep the framing at the target when a low bough forces a close overhead
+  // shot. Leave room for a jump without changing any geometry.
+  F=baseF*min(1,arm/min(radius,4.55));
+  const reach=arm*cp;
+  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+arm*sp;
   cy=H*(inside?.633:.49)
 }
 function project(x,y,z){
@@ -75,7 +93,7 @@ function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
   const ratio=min(window.devicePixelRatio||1,1220/w,745/h)*fidelity;
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
-  F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
+  baseF=F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
   distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H);
   meshWords=new Uint32Array(mesh.buffer,0,(W*H)>>>2)

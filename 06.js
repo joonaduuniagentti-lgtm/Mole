@@ -30,14 +30,14 @@ function populate(){
   // Off-centre groves with openings towards the pond, berries and meadow.
   const pine=rand(481);
   for(const [x,z,h] of [
-    [-5.92,-7.28,8.35],[-3.97,-9.6,6.17],[-7.46,-11.62,10.23],
-    [4.34,-8.19,7.23],[7.28,-9.73,9.26],[3.22,-12.1,5.62],
-    [10.55,-1.37,7.15],[12.52,.61,8.33],[6.58,8.08,7.58],
-    [-3.14,9.6,8.99],[-4.45,12.3,6.78],[-10.12,.18,7.4],
-    [-12.64,5.67,9.6],[-8.37,7.15,6.55],[10.32,-15.5,7.8],
-    [-4.56,-24.12,8.78],[3.31,-23.82,7.2],[5.41,-22.05,9.34]
+    [-5.92,-7.28,27],[-3.97,-9.6,22],[-7.46,-11.62,32],
+    [4.34,-8.19,25],[7.28,-9.73,29],[3.22,-12.1,21],
+    [10.55,-1.37,24],[12.52,.61,27],[6.58,8.08,25],
+    [-3.14,9.6,29],[-4.45,12.3,23],[-10.12,.18,25],
+    [-12.64,5.67,31],[-8.37,7.15,23],[10.32,-15.5,26],
+    [-4.56,-24.12,28],[3.31,-23.82,24],[5.41,-22.05,30]
   ]){
-    trees.push({x,z,h,r:h*.047,seed:pine()*57,spruce:true})
+    trees.push({x,z,h,r:h*.033,seed:pine()*57,spruce:true})
   }
   const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
@@ -275,7 +275,7 @@ function groundLight(){
     }
   }
   for(const tree of trees){
-    const {x,z}=tree,r=tree.spruce?tree.h*.17:tree.r;
+    const {x,z}=tree,r=tree.spruce?tree.r*1.6:tree.r;
     if(tree.spruce)dab(x,z,tree.r*2.75,tree.r*3.2,137);
     dab(x,z,r*3.1,r*2.7,78);
     dab(x,z,r*1.88,r*1.91,111);
@@ -505,78 +505,74 @@ function spire(o){
     }
   }
 }
-// A single projection buffer suffices because each tier is drawn immediately.
+// Each whorl is a rigid mesh in world units. The shared screen buffer is
+// consumed by stamp before the next whorl reuses it.
 const firScreen=[];
-function firMesh(points,indices){
-  const packed=[],map=new Map(),faces=new Int32Array(indices);
-  for(let i=0;i<faces.length;i++){
-    if((i&3)===3)continue;
-    const k=faces[i];
-    if(!map.has(k)){
-      map.set(k,packed.length/3);
-      packed.push(points[k*3],points[k*3+1],points[k*3+2])
-    }
-    faces[i]=map.get(k)
-  }
-  while(firScreen.length<packed.length/3)firScreen.push([0.,0.,0.]);
-  return {coords:new Float32Array(packed),faces}
-}
-// Fixed 3D whorls. Build each tier once in world units. The tips curve out and up.
 function growFir(o){
   const next=rand(floor(o.seed*2304)),shade=next(),whorls=[];
-  const base=next()*.072+.22;
-  for(let j=0;j<13;j++){
-    const y=base+(1-base)*j/13,span=(1-y)**.81*(.314+next()*.054);
-    const count=7-floor(j/5),xyz=[],faces=[],needles=[],coarse=[];
-    function point(x,y,z){xyz.push(x*o.h,y*o.h,z*o.h);return xyz.length/3-1}
+  const base=5.38+next()*.46,levels=ceil((o.h-base)/1.07);
+  o.low=o.h;o.crown=0;
+  for(let j=0;j<levels;j++){
+    const f=j/levels,y=mix(base,o.h,f),span=(1-f)**.81*(o.h*.136+.35*next());
+    const count=7-floor(f*3),points=[],faces=[];
+    function point(x,y,z){points.push(x,y,z);return points.length/3-1}
     for(let k=0;k<count;k++){
       const a=o.seed+j*2.43+TAU*(k+.19*next())/count;
-      const len=span*(.74+.34*next()),lift=.16*next()-.035;
+      const len=span*(.78+.29*next()),lift=.16*next()+.055;
       const dye=.88+.16*shade+.09*next()+.05*sin(a);
       const hue=shade<.5?0x233d30:0x344c29;
       const dark=tint(hue,dye*.93),light=tint(hue,dye*1.08),glint=tint(0x465f3b,dye);
-      const dy=y+(next()-.5)*.032,sa=sin(a),ca=cos(a);
+      const dy=y+(next()-.5)*.39,sa=sin(a),ca=cos(a);
       const pos=(u,h,v)=>point(u*sa+v*ca,h,u*ca-v*sa);
-      const n=7;
-      let prev,anchor;
+      const n=9;
+      let prev;
       for(let i=0;i<=n;i++){
-        const s=i/n,w=len*(1-s)*(.17+.134*sin(s*PI));
+        const s=i/n,w=len*(1-s)*(.078+.11*sin(s*PI));
         const l=len*s,bend=.05*len*sin(s*PI)*sin(a*23);
-        const h=dy-len*(.31*s*(2-s)-lift*s*s);
+        const h=dy-len*(.29*s*(2-s)-lift*s*s);
         const mid=pos(l,h,bend),side=[];
         for(let sign of [-1,1]){
           const v=sign*w+bend,bottom=h-w*(.41+next()*.31);
-          const edge=pos(l,bottom,v);
+          const rim=i===n?mid:pos(l,bottom,v);
           if(i){
             const u=prev.side[sign+1],ink=sign<0?light:dark;
             faces.push(u,prev.mid,mid,ink);
-            if(i!==n)faces.push(u,mid,edge,ink);
-            if(i===3||i===5||i===n){
-              const start=anchor.side[sign+1];
-              coarse.push(start,anchor.mid,mid,ink);
-              if(i!==n)coarse.push(start,mid,edge,ink)
-            }
             if(i<n){
-              // Splay narrow pen strokes past the heavier body of the branch.
-              const tip=pos(l+len*.091,bottom-len*(.05+next()*.077),v+sign*len*.066);
-              const split=pos(l+len*.038,bottom-len*.074,v+sign*len*.029);
-              needles.push(u,mid,tip,ink,mid,edge,split,i%3?ink:glint)
+              faces.push(u,mid,rim,ink);
+              // Fine drooping sprays shorten and sweep up towards the tip.
+              const spray=len*(.12-.075*s)*(.56+.55*next());
+              const tip=pos(l+spray*.87,bottom-spray*.74,v+sign*spray*.61);
+              const split=pos(l+spray*.24,bottom-spray*.51,v+sign*spray*.45);
+              faces.push(u,rim,tip,ink,u,rim,split,i%3?ink:glint)
             }
           }
-          side[sign+1]=edge
+          side[sign+1]=rim
         }
-        prev={mid,side};
-        if(i===0||i===3||i===5)anchor=prev
+        prev={mid,side}
       }
     }
-    whorls.push({y:y*o.h,span:span*o.h*1.18,
-      full:firMesh(xyz,faces.concat(needles)),coarse:firMesh(xyz,coarse)})
+    const xyz=new Float32Array(points);
+    let r=0,lo=Infinity,hi=-Infinity;
+    for(let i=0;i<xyz.length;i+=3){
+      r=max(r,hypot(xyz[i],xyz[i+2]));lo=min(lo,xyz[i+1]);hi=max(hi,xyz[i+1])
+    }
+    while(firScreen.length<xyz.length/3)firScreen.push([0.,0.,0.]);
+    whorls.push({xyz,faces:new Int32Array(faces),screen:firScreen,r,lo,hi});
+    o.low=min(o.low,lo);o.crown=max(o.crown,r)
   }
   o.whorls=whorls
 }
+// Reject only volumes entirely outside a view plane. The extremes include
+// dangling needles and the far side of the tree, even at grazing angles.
+function firVisible(d,side,r,lo,hi){
+  const far=(d+r)*cp+(camY-lo)*sp;
+  return far>=.125&&abs(side)<=r+W*.5*far/F&&
+    ((d-r)*sp+(lo-camY)*cp)*F<=cy*far&&
+    ((d+r)*sp+(hi-camY)*cp)*F>=(cy-H)*far
+}
 function fir(o,d,side){
   const {x,z,r,h}=o;
-  if(abs(side)<r*1.5+max(d*cp+camY*sp,0)*W*.5/F){
+  if(firVisible(d,side,r*1.41,-.03,h)){
     place(x,0,z);
     const barkMap=woods[floor(o.seed)%woods.length];
     let last;
@@ -596,38 +592,16 @@ function fir(o,d,side){
     }
     place()
   }
-  // Fold back only the boughs between the eye and the player. Keep trees to
-  // either side at their natural width and use the same fade in all views.
-  const clearance=h*.318+.66;
-  const near=clip((max(d-(camX-you.x)*sn-(camZ-you.z)*cs,abs(side))-.65)/clearance);
-  const screenTop=(cy*cp-F*sp)/(F*cp+cy*sp);
-  edge=5;
-  const screen=firScreen;
   for(const tier of o.whorls){
-    const {y,span}=tier;
-    if(y-span*.69>camY+d*screenTop+abs(screenTop)*span)break;
-    if(abs(side)>span+W*.5*((d+span)*cp+(camY-y+span)*sp)/F)continue;
-    const spread=ease(max(near,(y-span*.56-max(1.9,camY))*.86));
-    if(spread<.001)continue;
-    const C=cs*spread,S=sn*spread;
-    const {coords,faces}=F*span>max(1,d)*57?tier.full:tier.coarse;
-    for(let i=0,k=0;i<coords.length;i+=3,k++){
-      const u=coords[i],v=coords[i+1]-camY,w=coords[i+2];
-      const z=d+u*S-w*C,q=1/(z*cp-v*sp||1e-8),p=screen[k];
-      p[0]=W*.5+(side+u*C+w*S)*F*q;p[1]=cy-(z*sp+v*cp)*F*q;p[2]=q
-    }
-    for(let i=0,end=faces.length;i<end;i+=4){
-      tri(screen[faces[i]],screen[faces[i+1]],screen[faces[i+2]],faces[i+3])
-    }
+    if(firVisible(d,side,tier.r,tier.lo,tier.hi))stamp(tier,o,0,5,1)
   }
-  edge=2
 }
 
 function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
-    if(visible(o,h*.35,h)&&!behindTrunk(o,h*.35,h))fir(o,along,side);
+    fir(o,along,side);
     return
   }
   if(along>35+r||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
@@ -729,12 +703,12 @@ function template(key,build){
     screen:Array.from({length:coords.length/3},()=>[0.,0.,0.])};
   templates.set(key,shape);return shape
 }
-function stamp(shape,o,a=0,ink=2){
+function stamp(shape,o,a=0,ink=2,scale=o.h){
   const {xyz,faces,screen}=shape;
   const dx=o.x-camX,dz=o.z-camZ,side=dx*cs-dz*sn,along=-dx*sn-dz*cs;
-  const C=cos(a-yaw)*o.h,S=sin(a-yaw)*o.h;
+  const C=cos(a-yaw)*scale,S=sin(a-yaw)*scale;
   for(let i=0,k=0;i<xyz.length;i+=3,k++){
-    const x=xyz[i],dy=xyz[i+1]*o.h-camY,z=xyz[i+2];
+    const x=xyz[i],dy=xyz[i+1]*scale-camY,z=xyz[i+2];
     const d=along+x*S-z*C,q=1/(d*cp-dy*sp||1e-8),p=screen[k];
     p[0]=W*.5+(side+x*C+z*S)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
   }
