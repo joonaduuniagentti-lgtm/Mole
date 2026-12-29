@@ -52,7 +52,7 @@ function berry(x,y,z,s){
     }
   }
 }
-const velvet=0x121319,coal=0x0d0e17,blush=0xef9195,chest=0x58638a;
+const velvet=0x171516,coal=0x110e10,blush=0xdc9281,chest=0x655f57;
 const ease=u=>{u=clip(u);return u*u*(3-2*u)};
 const pulse=(v,a,b,c,d)=>ease((v-a)/(b-a))*ease((d-v)/(d-c));
 const motion={idle:0,gx:0,gy:-.15,turn:0,nod:0,air:0,land:2,run:0,pace:0,span:1,settle:1,heading:null,lead:0,look:0,phase:0,interest:0,tilt:0,rest:0,grin:0,
@@ -264,10 +264,10 @@ function model(){
           if(zbuf[p-1]<bound||zbuf[p+1]<bound||zbuf[p-stride]<bound||zbuf[p+stride]<bound){
             // A fine reverse line keeps black limbs readable against the coat.
             const rim=part[p]!==4&&(col&255)<40&&(overlaps(p-1,bound)||overlaps(p+1,bound)||overlaps(p-stride,bound)||overlaps(p+stride,bound));
-            col=rim?0xff827976:0xff160f11
+            col=rim?0xff726e66:0xff141016
           }
-          else if(part[p]>=8&&(seam(part[p],p-1)||seam(part[p],p+1)||seam(part[p],p-stride)||seam(part[p],p+stride)))col=0xff412640;
-          else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.7)
+          else if(part[p]>=8&&(seam(part[p],p-1)||seam(part[p],p+1)||seam(part[p],p-stride)||seam(part[p],p+stride)))col=0xff23213f;
+          else if(pink&&(zbuf[p-2]<bound||zbuf[p+2]<bound||zbuf[p-2*stride]<bound||zbuf[p+2*stride]<bound))col=blend(col,0xff1d1118,.81)
         }
         r+=col&255;g+=col>>8&255;b+=col>>16&255
       }
@@ -305,7 +305,7 @@ function coat(a,bias){
       const dip=.07*ease((y-1.071)/.217)*(1-u*u)**2;
       const h=y-dip,r=widthAt(h)+.007;
       row.push(vertex(r*sin(theta),h,r*cos(theta)));
-      if(i&&prev)quad(prev[i-1],prev[i],row[i],row[i-1],tint(chest,1-.016*u))
+      if(i&&prev)quad(prev[i-1],prev[i],row[i],row[i-1],tint(chest,1-.009*u))
     }
     prev=row
   }
@@ -338,7 +338,7 @@ function features(a){
       for(let j=0;j<=32;j++){
         const th=TAU*j/32,u=cos(th),v=sin(th);
         const p=vertex(...point(u,v,0)),b=vertex(...point(u*.6,v*.6,0));
-        if(j){tri(center,inner,b,color(0xfffcf9));quad(inner,prev,p,b,color(0xfffcf9))}
+        if(j){tri(center,inner,b,color(0xfff6df));quad(inner,prev,p,b,color(0xfff6df))}
         prev=p;inner=b
       }
       // Clip the moving pupil to the lid and the painted contour of the eye.
@@ -392,7 +392,7 @@ function features(a){
     [-.024,.099,.103,.393],[-.004,.088,.103,.397],[.017,.06,.076,.424],[.026,0,0,.455]],coal,20,
     j=>j<4?chest:coal,.045);
   lathe(0,h,0,[[-.056,0,0,.468],[-.047,.027,.035,.474],[-.018,.052,.054,.49],
-    [.023,.073,.072,.497],[.047,.072,.067,.513],[.059,.057,.049,.52],[.063,0,0,.523]],0xe53321,22,null,.055)
+    [.023,.073,.072,.497],[.047,.072,.067,.513],[.059,.057,.049,.52],[.063,0,0,.523]],0xdd321d,22,null,.055)
 }
 
 function feet(a){
@@ -427,7 +427,7 @@ function feet(a){
       for(let j=0;j<=20;j++){
         const th=TAU*j/20;
         row.push(vertex(...local(r*sin(th),h,v+d*cos(th))));
-        if(prev&&j)quad(prev[j-1],prev[j],row[j],row[j-1],color(h?blush:0xc97481))
+        if(prev&&j)quad(prev[j-1],prev[j],row[j],row[j-1],color(h?blush:0xac6155))
       }
       prev=row
     }
@@ -647,28 +647,41 @@ function arms(a){
 
 function companion(){
   place(mate.x,mate.y-waterLevel(mate),mate.z,mate.a,.98);edge=1;
-  const n=0x826b63,face=0xc9afa1;
-  for(let i of [-1,1])ball(.18*i,.075,.09+i*mate.step,.155,.078,.185,black,8);
-  lathe(0,0,0,[[.07,0],[.1,.24],[.24,.47],[.46,.51],[.73,.442],[1.16,.395],[1.42,.395],[1.605,.273],[1.682,0]],n,21);
-  ball(0,.645,.24,.31,.507,.249,face,14);
-  ball(0,1.146,.23,.331,.325,.28,face,15);
-  const spines=[0x67504b,0x806860,0x705952,0x90766a];
-  for(let j=0;j<5;j++){
-    const y=[.59,.879,1.135,1.383,1.52][j],r=[.42,.395,.384,.367,.26][j];
-    const spread=[1.91,2.13,2.29,PI,PI][j],n=j===4?15:23;
-    for(let i=0;i<n;i++){
-      const a=PI+spread*(2*(i+.33*(j%2))/n-1),dx=sin(a),dz=cos(a);
-      const s=r+.079+.026*cos(i*21+j),len=.161+.064*sin(i*32+j);
-      const front=dz>.62;
-      const tip=[s*dx,y+(front?.026:len),s*dz-(front?0:.096)];
-      tube([r*.79*dx,y-.016,r*.79*dz],tip,.104,.014,spines[(i+j*3)%4],5)
+  // Short ink strokes following a continuous curved back, including the crown.
+  const n=0x79645b,face=0xbfa79a;
+  for(let i of [-1,1])ball(.18*i,.075,.09+i*mate.step,.155,.078,.185,black,14);
+  const back=[[.07,0],[.1,.24],[.18,.39],[.31,.48],[.49,.514],[.66,.51],[.88,.472],
+    [1.12,.451],[1.32,.438],[1.45,.403],[1.56,.337],[1.637,.241],[1.692,.121],[1.708,0]];
+  lathe(0,0,0,back,n,32,null,.04);
+  lathe(0,0,0,[[.207,0,0,.38],[.239,.146,.069,.389],[.342,.244,.117,.376],
+    [.512,.298,.156,.371],[.698,.281,.154,.36],[.93,.233,.148,.34],
+    [1.04,.265,.161,.325],[1.177,.32,.184,.333],[1.29,.315,.152,.333],
+    [1.366,.249,.107,.323],[1.39,.113,.044,.338],[1.394,0,0,.346]],face,26,null,.025);
+  for(let j=0;j<4;j++){
+    const start=[3,5,7,9][j],spread=[1.93,2.1,2.2,PI][j],count=j===3?19:13;
+    for(let i=0;i<count;i++){
+      const a=PI+spread*(2*(i+.33*(j%2))/count-1),dx=sin(a),dz=cos(a);
+      const [y,r]=back[start],[h,w]=back[start+1];
+      const v=.22+.13*cos(i*12+j),u=1;
+      const point=s=>[dx*(mix(r,w,s)+.006),mix(y,h,s),dz*(mix(r,w,s)+.006)];
+      tube(point(v),point(u),.004,.011,0x3e2d29,5);
+      if(j===3){
+        const mid=[dx*.342,1.56,dz*.342],tip=[dx*.247,1.641,dz*.247];
+        tube(point(u),mid,.011,.01,0x3e2d29,5);
+        tube(mid,tip,.01,.006,0x3e2d29,5)
+      }
     }
   }
   for(let side of [-1,1]){
-    ball(side*.083,1.209,.495,.026,.045,.019,dark,7);
+    ball(side*.254,1.332,.323,.082,.084,.06,face,12);
+    ball(side*.084,1.213,.514,.022,.042,.016,dark,10);
     const arm=[.43*side,.832,.138],end=t-eaten<1.6?[side*.172,.88,.574]:[side*.405,.547,.302];
-    tube(arm,end,.105,.093,n);
-    ball(...end,.112,.12,.099,face,8)
+    tube(arm,end,.105,.093,n,12);
+    ball(...end,.112,.12,.099,face,14);
+    for(let j=-1;j<1;j++){
+      const x=end[0]+j*.052+.025;
+      tube([x,end[1]-.1,end[2]+.057],[x-.009*side,end[1]-.043,end[2]+.096],.007,.004,0x5c4234,4)
+    }
   }
   tube([0,1.10,.431],[0,1.148,.685],.096,.026,face);
   ball(0,1.149,.676,.059,.046,.048,black,9);
@@ -676,8 +689,8 @@ function companion(){
   if(t-eaten<1.6)berry(0,.96,.62,1)
 }
 function can(x,y,z,s){
-  const blue=0x304f91;
-  lathe(x,y,z,[[0,0],[0,.29],[.46,.29],[.46,.232],[.421,.23],[.421,0]].map(([a,b])=>[a*s,b*s]),blue,18);
+  const blue=0x3c6086;
+  lathe(x,y,z,[[0,0],[0,.29],[.46,.29],[.46,.232],[.421,.23],[.421,0]].map(([a,b])=>[a*s,b*s]),blue,30);
   let prev;
   for(let i=0;i<=10;i++){
     let a=PI*i/10,p=[x+.26*s*cos(a),y+s*(.44+.313*sin(a)),z];
@@ -685,24 +698,28 @@ function can(x,y,z,s){
   }
   tube([x,y+.13*s,z+.18*s],[x,y+.47*s,z+.62*s],.105*s,.047*s,blue);
   tube([x,y+.47*s,z+.62*s],[x,y+.547*s,z+.694*s],.05*s,.168*s,blue);
-  tube([x,y+.548*s,z+.694*s],[x,y+.562*s,z+.713*s],.165*s,.017*s,0x7b98ba)
+  tube([x,y+.548*s,z+.694*s],[x,y+.562*s,z+.713*s],.165*s,.017*s,0x829cbd,17);
+  for(let i=0;i<8;i++){
+    const a=TAU*i/8;
+    ball(x+.096*s*cos(a),y+(.556+.078*sin(a))*s,z+(.71-.057*sin(a))*s,.011*s,.011*s,.011*s,0x243450,5)
+  }
 }
 const loam=new Uint32Array(256*512);
 function paintSoil(){
-  const R=rand(63);
+  const R=rand(63),grain=wash(32,981);
   for(let y=0;y<512;y++)for(let x=0;x<256;x++){
-    let shade=.47+.12*sin(y*.13+x*.067)+.069*sin(x*.11-y*.21)+.26*(R()-.5)+.095*cos(x*.3+y*.46);
-    loam[x+y*256]=blend(color(0x653724),color(0xcb9059),shade)
+    const shade=.48+.31*grain(x/8,y/8)+.22*(R()-.5);
+    loam[x+y*256]=blend(0xff2a4779,0xff649ccb,shade)
   }
-  for(let i=0;i<1270;i++){
-    const u=floor(R()*256),v=floor(R()*512),r=1.3+R()**3*6.2,s=r*(.66+R()*.38);
-    const hue=[0xe9bd81,0xd19361,0x6f3a24,0xbe8250,0x8c4e30,0xf0cd91][i%6];
-    for(let y=max(0,floor(v-s-1));y<min(512,v+s+2);y++)for(let x=max(0,floor(u-r));x<min(256,u+r+1);x++){
-      const d=((x-u)/r)**2+((y-v)/s)**2;
-      if(d<1.17){
-        const k=x+y*256;
-        loam[k]=blend(loam[k],tint(hue,1.05-.19*(y-v)/s+.16*(R()-.5)),clip((1.17-d)*3)*.84)
-      }
+  // Offset, irregular blots, spaced more closely than the clods at the lip.
+  const clods=[0x4d2a20,0x643a28,0x805034,0x775039,0x572d1c,0x915c3a,0xd4a472];
+  for(let j=0;j<24;j++)for(let i=0;i<13;i++){
+    const u=(i+.28+.43*(j%2)+.32*(R()-.5))*20,v=(j+.37+.3*R())*22;
+    const r=6+R()*5.6,s=r*(.73+R()*.34),hue=clods[floor(R()**1.25*clods.length)];
+    for(let y=max(0,floor(v-s-3));y<min(512,v+s+3);y++)for(let x=max(0,floor(u-r-3));x<min(256,u+r+3);x++){
+      const d=((x-u)/r)**2+((y-v)/s)**2+.32*grain(x/5,y/5)+.22*(R()-.5);
+      const k=x+y*256;
+      if(d<1.38)loam[k]=blend(loam[k],tint(hue,1+.17*(R()-.5)),clip((1.38-d)*1.4)*.9)
     }
   }
 }
@@ -714,7 +731,7 @@ function hill(){
     const row=[];
     for(let i=0;i<=42;i++){
       const a=i*TAU/42,size=r*(1+.029*cos(a*7)+.018*sin(a*12)+.012*sin(a*5+y*8));
-      const p=woodPoint(sin(a)*size,y+.016*sin(a*8),cos(a)*size,1024*i/42,287-y*196+6*sin(6*a));
+      const p=woodPoint(sin(a)*size,y+.016*sin(a*8),cos(a)*size,1024*i/42,376-y*246+9*sin(6*a));
       row.push(p);
       if(!prev||!i)continue;
       const k=.964+.089*sin(a);
@@ -724,7 +741,7 @@ function hill(){
     prev=row
   }
   lathe(0,0,0,[[1.077,.523],[.88,.411],[.877,0]],0x321f19,29);
-  const palette=[0x8c4a2e,0xd49b67,0xbc8253,0x744024,0xb87449];
+  const palette=[0x77412c,0xc89060,0x995936,0x623620,0x915337];
   for(let i=0;i<76;i++){
     const a=i*2.3999,h=i<29?1.063:i<45?.024:R()*1.08,r=i<29?.605:1.481-h*.769,w=.036+R()*.057;
     ball(r*cos(a),h,r*sin(a),w*1.14,w*.84,w,palette[floor(R()*5)],5)
@@ -735,12 +752,18 @@ function winged(){
   place(butterfly.x,butterfly.y,butterfly.z,yaw+.3,.89);edge=1;
   for(let i of [-1,1]){
     const u=i*cos(f),v=sin(f);
-    const a=vertex(0,0,0),b=vertex(.6*u,.6*v+.17,0),d=vertex(.43*u,.43*v+.45,-.03);
+    const a=vertex(0,0,0);
     let last;
-    for(let j=0;j<=15;j++){
-      const theta=TAU*j/15,r=.284+.265*cos(theta);
+    for(let j=0;j<=24;j++){
+      const theta=TAU*j/24,r=.153+.143*cos(theta);
+      const p=vertex(r*u,r*v-.035+.104*sin(theta),-.028);
+      if(j)tri(a,p,last,color(0xe59a1b));last=p
+    }
+    ball(.197*u,.197*v-.079,.004,.019,.016,.02,black,7);
+    for(let j=0;j<=28;j++){
+      const theta=TAU*j/28,r=.284+.265*cos(theta);
       let p=vertex(r*u,r*v+.145+.232*sin(theta),-.014);
-      if(j)tri(a,p,last,color(0xffc42b));last=p
+      if(j)tri(a,p,last,color(0xf3bc27));last=p
     }
     ball(.31*u,.31*v+.22,.014,.025,.026,.03,black,6);
     stroke([[.04*i,.1,0],[.13*i,.28,.05]],.008,black)

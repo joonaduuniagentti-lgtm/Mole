@@ -74,22 +74,72 @@ function samplePhoto(img,x,y,w,h,dw,dh){
   let ctx=layer.getContext('2d');ctx.drawImage(img,x,y,w,h,0,0,dw,dh);
   return new Uint32Array(ctx.getImageData(0,0,dw,dh).data.buffer)
 }
+// Fixed pigment on the ground. Periodic lattices keep every edge of the wash seamless.
+function wash(size,seed){
+  const next=rand(seed),grid=Float32Array.from({length:size*size},()=>next()-.5),mask=size-1;
+  return (x,y)=>{
+    const i=floor(x),j=floor(y),u=x-i,v=y-j,a=i&mask,b=(i+1)&mask;
+    const c=(j&mask)*size,d=((j+1)&mask)*size,t=u*u*(3-2*u);
+    return mix(mix(grid[c+a],grid[c+b],t),mix(grid[d+a],grid[d+b],t),v*v*(3-2*v))
+  }
+}
+function meadow(){
+  const R=rand(9228),drift=wash(8,782),moss=wash(32,316),grain=wash(128,18);
+  const a=samplePhoto(field,848,515,333,102,256,128);
+  const lawn=new Uint32Array(1024*1024);
+  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
+    const g=grain(x/8,y/8),m=moss(x/32+g*.3,y/32),w=drift(x/128+m*.38,y/128+g*.24);
+    const v=clip(.51+.57*w+.32*m+.12*g+.085*(R()-.5));
+    const col=v<.5?blend(0xff344f31,0xff4b9488,v*2):blend(0xff4b9488,0xff97d8d6,v*2-1);
+    const u=floor(x+m*47)&511,j=floor(y+w*55)&255;
+    lawn[x+y*1024]=blend(col,a[(u<256?u:511-u)+(j<128?j:255-j)*256],.18)
+  }
+  // Stagger groups of short, tapering dry brush marks and leave some paper bare.
+  for(let i=0;i<1960;i++){
+    const x=R()*1024,y=R()*1024,dark=R()<.58,ink=dark?0xff253f1b:0xff9ee4eb;
+    const curl=R()-.5,len=2+R()**2*14,amount=.08+R()*.22;
+    const count=3+floor(R()*7);
+    for(let j=0;j<count;j++){
+      const u=x+j*(1.9+len*.15),v=y+2*R()+1.6*sin(j*.7),h=len*(.55+.58*R());
+      const slope=curl+(j/count-.5)*.62,alpha=amount*(.48+.65*R());
+      for(let k=0;k<h;k++){
+        const f=k/h,cx=u+k*(slope+.21*f),r=(.71+len*.075)*(1-f*f);
+        for(let l=floor(cx-r);l<=cx+r+1;l++){
+          const idx=(l&1023)+((floor(v-k)&1023)<<10);
+          lawn[idx]=blend(lawn[idx],ink,clip(r+.48-abs(l-cx))*alpha*(1-f*.47))
+        }
+      }
+    }
+  }
+  return lawn
+}
+// Integer channel interpolation for the inner raster loops. Inputs are packed ABGR.
+function lerp8(a,b,t){
+  const mask=0xff00ff,rb=a&mask,g=a&65280;
+  return 0xff000000|((rb+((((b&mask)-rb)*t)>>8))&mask)|((g+((((b&65280)-g)*t)>>8))&65280)
+}
+function sampleGround(map,x,y,mask,power){
+  const i=floor(x),j=floor(y),u=i&mask,v=(i+1)&mask,a=(j&mask)<<power,b=((j+1)&mask)<<power;
+  const f=((x-i)*256)|0;
+  return lerp8(lerp8(map[a+u],map[a+v],f),lerp8(map[b+u],map[b+v],f),((y-j)*256)|0)
+}
+function reducePaint(src,n){
+  const dest=new Uint32Array(n*n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=y*4*n+x*2;
+    dest[y*n+x]=lerp8(lerp8(src[i],src[i+1],128),lerp8(src[i+2*n],src[i+2*n+1],128),128)
+  }
+  return dest
+}
+let middleGrass,farGrass;
 function prepare(){
   sky=samplePhoto(horizonArt,0,0,2116,743,2048,512);
   bark=samplePhoto(field,3,7,192,303,256,512);
-  const a=samplePhoto(field,848,515,333,102,256,128);
-  const b=samplePhoto(field,1307,516,351,92,256,128);
-  ground=new Uint32Array(512*512);
-  const R=rand(9228);
-  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
-    let u=x<256?x:511-x,v=(y&255)<128?y&127:127-(y&127);
-    const i=u+v*256;
-    let col=blend(a[i],b[i],.5+.25*sin(x*.073)+.24*cos(y*.078));
-    ground[x+y*512]=blend(col,color(0x587e3b),.22+.081*sin(y*.05+x*.02)+.095*R())
-  }
+  paper();ground=meadow();
+  middleGrass=reducePaint(ground,512);farGrass=reducePaint(middleGrass,256)
 }
 function landscape(){
-  depth.fill(0);mesh.fill(0);
+
   const horizon=cy-F*sp/cp;
   const low=clip(ceil(horizon+F*camY/(21*cp*cp)),0,H);
   const start=1024-yaw*2048/PI;
@@ -100,7 +150,11 @@ function landscape(){
   }
   for(let y=0;y<low;y++){
     let v=clip(floor(389+(y-horizon)*cp*cp*652/F),0,511)*2048;
-    for(let x=0,i=y*W;x<W;x++,i++)pixels[i]=sky[v+uMap[x]]
+    for(let x=0,i=y*W;x<W;x++,i++){
+      if(depth[i]>.04545)continue;
+      distancePaint[i]=sky[v+uMap[x]];
+      if(!depth[i])pixels[i]=distancePaint[i]
+    }
   }
   for(let y=0;y<H;y++){
     const b=(cy-y)/F;
@@ -109,23 +163,29 @@ function landscape(){
     if(d>39&&y<low)continue;
     const incX=cs*d/F,incZ=-sn*d/F;
     let x=camX-forward*sn-W*.5*incX,z=camZ-forward*cs-W*.5*incZ;
-    const fog=clip((d-9)/20)*.39,fade=y<low?clip((d-22)/15):0;
+    const fog=clip((d-6)/20)*.51,fade=y<low?clip((d-22)/15):0;
+    const footprint=d*d*60/(camY*F);
+    const lod=footprint<1.6?0:footprint<4?1:2;
+    const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
     for(let u=0,i=y*W;u<W;u++,i++,x+=incX,z+=incZ){
-      const offset=(floor(x*50)&511)+((floor(z*48)&511)<<9);
-      let col=ground[offset];
+      const front=depth[i];
+      if(front>.04545&&front>=q-.00025)continue;
+      let col=sampleGround(map,x*scale,z*scale,1023>>lod,10-lod);
       if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
         col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
       }
       if(abs(x)<36&&abs(z)<36){
         const shade=lightMap[(1024+floor(x*28))+((1024+floor(z*28))<<11)];
-        if(shade)col=blend(col,0xff382e0d,shade/255)
+        if(shade)col=lerp8(col,0xff2e4214,shade)
       }
-      if(fog)col=blend(col,0xffbbd0d5,fog);
-      if(fade)col=blend(col,pixels[i],fade);
+      if(fog)col=lerp8(col,0xffbed7da,(fog*256)|0);
+      if(fade)col=blend(col,distancePaint[i],fade);
+      if(front>=q-.00025){distancePaint[i]=col;continue}
+      mesh[i]=0;
       pixels[i]=col;depth[i]=q-.00025
     }
   }
-  distancePaint.set(pixels)
+
 }
 // Scan conversion uses reciprocal camera depth for visibility.
 // Clip faces crossing the camera plane, preserving their projected paint coordinates.
@@ -185,7 +245,7 @@ function lathe(x,y,z,profile,col,n=20,detail=null,amount=.13){
         const next=(i+1)%n,ang=(i+.5)*TAU/n;
         const f=.5-.39*sin(ang)-.18*cos(ang);
         const rgb=detail?detail(j,ang,col):col;
-        quad(prev[i],prev[next],row[next],row[i],tint(rgb,1-amount*f))
+        quad(prev[i],prev[next],row[next],row[i],tint(rgb,1-amount*f*(edge===1?.26:1)))
       }
     }
     prev=row
@@ -209,7 +269,7 @@ function tube(a,b,r,s,col,n=7){
     const k=TAU*i/n,C=cos(k),S=sin(k),dx=ux*C+vx*S,dy=vy*S,dz=uz*C+vz*S;
     const u=vertex(a[0]+dx*r,a[1]+dy*r,a[2]+dz*r);
     const v=vertex(b[0]+dx*s,b[1]+dy*s,b[2]+dz*s);
-    if(i)quad(oldA,oldB,v,u,tint(col,.944+.05*S));
+    if(i)quad(oldA,oldB,v,u,tint(col,edge===1?.995:.944+.05*S));
     oldA=u;oldB=v
   }
 }
@@ -229,21 +289,76 @@ function shade(x,z,w,d,opacity=.24){
     }
   }
 }
-function inkEdges(bake=false){
-  for(let i=W+1;i<pixels.length-W-1;i++){
-    if(mesh[i]===2){
-      if(bake)mesh[i]=3;
-      const n=((Math.imul(i^(i>>>5),0x6abdef2b)>>>28)-8)*.003;
-      const f=clip((.125-depth[i])*5.8,0,.47);
-      let painted=blend(f?blend(pixels[i],0xffccb9a7,f):pixels[i],n>0?0xffefe8cf:0xff20201b,abs(n));
-      if(depth[i]<.04545)painted=blend(painted,distancePaint[i],clip((1/depth[i]-22)/10));
-      pixels[i]=painted;
-      continue
-    }
-    if(mesh[i]!==1)continue;
-    const q=depth[i],e=q*q*.075;
-    if(q-depth[i-1]>e||q-depth[i+1]>e||q-depth[i-W]>e||q-depth[i+W]>e)pixels[i]=0xff19131c
+// 1 = animated cel, 2 = painted scenery, 3 = already glazed, 4 = resolved hero,
+// 12 = outlined flower. Actor part numbers live only in the supersampled layer.
+const fibre=new Int8Array(256*256);
+function paper(){
+  const R=rand(131),pulp=wash(64,822),bloom=wash(16,903);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    fibre[x+(y<<8)]=floor(27*(R()-.5)+35*pulp(x/4,y/4)+47*bloom(x/16,y/16))
   }
+}
+function inkEdges(bake=false){
+  const inv=1/F;
+  for(let y=1;y<H-1;y++){
+    const v=(cy-y)*inv,forward=cp+v*sp,height=v*cp-sp;
+    for(let i=y*W+1,end=i+W-2;i<end;i++){
+      const id=mesh[i];
+      if(!id||id===3||id===4)continue;
+      const q=depth[i];
+      let col=pixels[i];
+      if(id===1||id===12){
+        const e=q*q*(id===12?.08:.094);
+        const gap=q-min(depth[i-1],depth[i+1],depth[i-W],depth[i+W]);
+        if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?185:224);
+        if(id===1){
+          // Close the contact line at the feet and the base of grounded props.
+          if(gap<=e){
+            if(mesh[i+W]!==1||mesh[i-1]!==1||mesh[i+1]!==1||mesh[i-W]!==1)
+              col=lerp8(col,0xff1a131f,183);
+            else if((col&255)>157&&min(pixels[i+1]&255,pixels[i+W]&255)<136)
+              col=lerp8(col,0xff241930,125)
+          }
+          pixels[i]=col;continue
+        }
+      }
+      if(bake)mesh[i]=3;
+      const d=1/q;
+      if(d<12){
+        // Reconstruct two oblique axes from the depth buffer. Pigment stays on the
+        // surface through pans, zoom, camera lifts and render scale changes.
+        const side=(i-y*W-W*.5)*inv;
+        const x=camX+(side*cs-forward*sn)*d;
+        const z=camZ-(side*sn+forward*cs)*d,h=camY+height*d;
+        const n=fibre[(floor((x+.38*z+.22*h)*76)&255)+((floor((h-.58*z+.22*x)*76)&255)<<8)];
+        const a=abs(n)*clip((12-d)/6);
+        col=lerp8(col,n>0?0xffc9e6db:0xff162207,(a*(id===12?.61:1.55))|0)
+      }
+      const f=clip((d-5.8)/14)*.54;
+      if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
+      if(d>22)col=lerp8(col,distancePaint[i],(clip((d-22)/10)*256)|0);
+      pixels[i]=col
+    }
+  }
+}
+// A soft edge only at steps in a contour. Preserve fine strokes and flat interiors.
+let proof;
+function finish(){
+  if(!proof||proof.length!==pixels.length)proof=new Uint32Array(pixels.length);
+  proof.set(pixels);
+  for(let i=W+1;i<pixels.length-W-1;i++){
+    const id=mesh[i];
+    if(!id||id===4)continue;
+    const c=proof[i],g=c&65280;
+    const a=proof[i-1],b=proof[i+1],u=proof[i-W],v=proof[i+W];
+    const l=abs(g-(a&65280)),r=abs(g-(b&65280)),t=abs(g-(u&65280)),d=abs(g-(v&65280));
+    if(max(l,r,t,d)<6500)continue;
+    const k=id===1?52:83;
+    const h=l>r?a:b,w=t>d?u:v;
+    const amount=min(max(l,r),max(t,d))>4500?k:k>>1;
+    pixels[i]=lerp8(c,lerp8(h,w,128),amount)
+  }
+  c.putImageData(frame,0,0)
 }
 
 // Perspective-correct paint coordinates are carried as u/z and v/z.
@@ -275,8 +390,12 @@ function woodFace(a,b,d,k,fog,surface=bark){
     q+=(left-l)*dq;u+=(left-l)*du;v+=(left-l)*dv;
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
       if(q<=depth[i])continue;
-      let x=floor(u/q)&511,j=floor(v/q)&1023;
-      let col=blend(surface[(x<256?x:511-x)+((j<512?j:1023-j)<<8)],glaze,opacity);
+      const U=u/q,V=v/q,x=floor(U),j=floor(V),a=x&511,b=j&1023;
+      const s=a<256?a:511-a,t=b<512?b:1023-b;
+      const h=a===255||a===511?0:a<256?1:-1,l=b===511||b===1023?0:b<512?256:-256;
+      const off=s+(t<<8),f=((U-x)*256)|0;
+      const pigment=lerp8(lerp8(surface[off],surface[off+h],f),lerp8(surface[off+l],surface[off+h+l],f),((V-j)*256)|0);
+      let col=lerp8(pigment,glaze,(opacity*256)|0);
       pixels[i]=fog?blend(col,0xffb7b9a2,fog):col;depth[i]=q;mesh[i]=2
     }
   }
