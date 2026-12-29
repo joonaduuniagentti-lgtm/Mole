@@ -719,13 +719,13 @@ function paintSoil(){
   const R=rand(63),grain=wash(32,981);
   for(let y=0;y<512;y++)for(let x=0;x<256;x++){
     const shade=.48+.31*grain(x/8,y/8)+.22*(R()-.5);
-    loam[x+y*256]=blend(0xff2a4779,0xff649ccb,shade)
+    loam[x+y*256]=blend(0xff1a2339,0xff385183,shade)
   }
   // Offset, irregular blots, spaced more closely than the clods at the lip.
-  const clods=[0x4d2a20,0x643a28,0x805034,0x775039,0x572d1c,0x915c3a,0xd4a472];
+  const clods=[0x351e19,0x44291d,0x785036,0x996c49,0x47261c,0x9b6946,0xdfb07b];
   for(let j=0;j<24;j++)for(let i=0;i<13;i++){
-    const u=(i+.28+.43*(j%2)+.32*(R()-.5))*20,v=(j+.37+.3*R())*22;
-    const r=6+R()*5.6,s=r*(.73+R()*.34),hue=clods[floor(R()**1.25*clods.length)];
+    const u=(i+.28+.43*(j%2)+.77*(R()-.5))*20,v=(j+.1+.77*R())*22;
+    const r=3+R()*7.8,s=r*(.75+R()*.36),hue=clods[floor(R()**1.25*clods.length)];
     for(let y=max(0,floor(v-s-3));y<min(512,v+s+3);y++)for(let x=max(0,floor(u-r-3));x<min(256,u+r+3);x++){
       const d=((x-u)/r)**2+((y-v)/s)**2+.32*grain(x/5,y/5)+.22*(R()-.5);
       const k=x+y*256;
@@ -741,7 +741,7 @@ function hill(){
     const row=[];
     for(let i=0;i<=42;i++){
       const a=i*TAU/42,size=r*(1+.029*cos(a*7)+.018*sin(a*12)+.012*sin(a*5+y*8));
-      const p=woodPoint(sin(a)*size,y+.016*sin(a*8),cos(a)*size,1024*i/42,376-y*246+9*sin(6*a));
+      const p=woodPoint(sin(a)*size,y+.016*sin(a*8),cos(a)*size,(i/42)*1024+15*sin(a*7),376-y*191+9*sin(6*a));
       row.push(p);
       if(!prev||!i)continue;
       const k=.964+.089*sin(a);
@@ -751,9 +751,10 @@ function hill(){
     prev=row
   }
   lathe(0,0,0,[[1.077,.523],[.88,.411],[.877,0]],0x321f19,29);
-  const palette=[0x77412c,0xc89060,0x995936,0x623620,0x915337];
+  const palette=[0x57311d,0xc89060,0x70442c,0x43241c,0x865635];
   for(let i=0;i<76;i++){
-    const a=i*2.3999,h=i<29?1.063:i<45?.024:R()*1.08,r=i<29?.605:1.481-h*.769,w=.036+R()*.057;
+    const a=i*2.3999,h=i<29?1.063:i<54?.019:R()*1.08;
+    const r=i<29?.605:i<54?1.42+.41*R():1.481-h*.769,w=.033+R()*.068;
     ball(r*cos(a),h,r*sin(a),w*1.14,w*.84,w,palette[floor(R()*5)],5)
   }
 }

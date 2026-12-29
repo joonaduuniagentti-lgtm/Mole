@@ -9,8 +9,8 @@ function poolDist(x,z){
 }
 function populate(){
   const ring=[
-    [-7.55,-4.65,1.93,34],[8.6,4.7,1.75,31],[1.9,10.7,2.13,39],
-    [-10.2,2.9,1.61,30],[9.1,-8.7,1.96,36],[-6.5,12,1.29,28],
+    [-8.85,-5.7,1.43,31],[8.55,4.35,1.31,33],[2.43,10.15,1.4,32],
+    [-9.2,3.8,1.17,30],[10.77,-7.7,1.51,33],[-6.3,10.4,1.12,26],
     [-15,-1,1.3,25],[-14,-10,1.41,33],[-10.3,-16,1.14,31],
     [13.7,-14,1.48,30],[16,-4,1.21,29],[17,5,1.53,34],
     [12,14,1.49,32],[5.3,17,1.22,27],[-13.8,12.1,1.61,32]
@@ -26,6 +26,18 @@ function populate(){
       const b=a+.34+i*.91,d=r*1.26+R()*.62;
       ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+R()*.62})
     }
+  }
+  // Off-centre groves with openings towards the pond, berries and meadow.
+  const pine=rand(481);
+  for(const [x,z,h] of [
+    [-5.92,-7.28,8.35],[-3.97,-9.6,6.17],[-7.46,-11.62,10.23],
+    [4.34,-8.19,7.23],[7.28,-9.73,9.26],[3.22,-12.1,5.62],
+    [10.55,-1.37,7.15],[12.52,.61,8.33],[6.58,8.08,7.58],
+    [-3.14,9.6,8.99],[-4.45,12.3,6.78],[-10.12,.18,7.4],
+    [-12.64,5.67,9.6],[-8.37,7.15,6.55],[10.32,-15.5,7.8],
+    [-4.56,-24.12,8.78],[3.31,-23.82,7.2],[5.41,-22.05,9.34]
+  ]){
+    trees.push({x,z,h,r:h*.047,seed:pine()*57,spruce:true})
   }
   const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
@@ -64,6 +76,16 @@ function populate(){
   }
   shrubs=shrubs.filter(o=>poolDist(o.x,o.z)>1.02&&length2(o,home)>1.48&&hypot(o.x,o.z-1.55)>.61);
   botany(clear);
+  // A low fringe leaves the lip of the burrow readable from either side.
+  for(const [x,z,h,a] of [[-1.6,.08,.56,2],[-1.42,.51,.28,1],[-1.26,.98,.18,3],
+      [.83,1.32,.19,4],[1.08,-1.25,.39,0],[-.31,-1.46,.24,1]]){
+    shrubs.push({x:home.x+x,z:home.z+z,h,a})
+  }
+  docks.push({x:home.x-1.58,z:home.z+.65,h:.73,a:2.07});
+  shrubs.push({x:home.x+.78,z:home.z+1.37,h:.33,a:.52});
+  plants.push({x:home.x+.87,z:home.z+1.39,h:.32,a:2.3,n:3,col:colors[2]});
+  plants.push({x:home.x-1.46,z:home.z+.89,h:.44,a:.64,n:3,col:colors[1]});
+  for(const o of trees)if(o.spruce)growFir(o);
   treeOrder.push(...trees);
   paintSoil();shore();groundLight();paths()
 }
@@ -143,6 +165,7 @@ function outskirts(clear){
     shrooms.push({x:-18.8+sin(a)*d,z:5.7+cos(a)*d,h:.34+rng()*.69})
   }
   for(const o of trees.slice(15)){
+    if(o.spruce)continue;
     const a=atan2(-o.x,-o.z),d=o.r*1.52;
     ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),h:1.23,a})
   }
@@ -251,7 +274,9 @@ function groundLight(){
       }
     }
   }
-  for(const {x,z,r} of trees){
+  for(const tree of trees){
+    const {x,z}=tree,r=tree.spruce?tree.h*.17:tree.r;
+    if(tree.spruce)dab(x,z,tree.r*2.75,tree.r*3.2,137);
     dab(x,z,r*3.1,r*2.7,78);
     dab(x,z,r*1.88,r*1.91,111);
     for(let j=0;j<175;j++){
@@ -261,7 +286,16 @@ function groundLight(){
   }
   for(let o of [...plants,...shrooms,...ferns,...bells,...docks,...spires])dab(o.x,o.z,o.h*.71,o.h*.61,72);
   for(let o of shrubs)dab(o.x,o.z,o.h*1.07,o.h*.85,72);
-  dab(home.x,home.z,2.23,2.09,143);
+  dab(home.x,home.z,2.43,2.38,164);
+  for(let i=0;i<32;i++){
+    const a=TAU*i/32;
+    dab(home.x+1.43*sin(a)-.11,home.z+1.43*cos(a)+.045,.36+R()*.23,.21+R()*.24,49+R()*38)
+  }
+  // Broken shade around the sunlit floor. The opening is intentionally asymmetric.
+  for(let i=0;i<90;i++){
+    const a=i*2.39,d=6.9+R()*3+sin(3*a);
+    dab(-1.06+d*sin(a),d*cos(a),1.2+R()*2,1.3+R()*1.7,18+R()*33)
+  }
   const smooth=new Uint8Array(2048*2048);
   for(let y=0;y<2044;y++)for(let x=0;x<2044;x++){
     let i=(x>>2)+((y>>2)<<9),s=(x&3)*.25,v=(y&3)*.25;
@@ -323,7 +357,7 @@ function grass(variant,fine){
   }
 }
 function tuft(o){
-  const q=project(o.x,0,o.z)[2],apparent=770*q*o.h;
+  const q=project(o.x,0,o.z)[2],apparent=F*q*o.h;
   if(apparent<2)return;
   const variant=abs(floor(o.a*7.7))%18,fine=apparent>23;
   stamp(template('grass'+variant+fine,()=>grass(variant,fine)),o,o.a)
@@ -471,13 +505,135 @@ function spire(o){
     }
   }
 }
+// A single projection buffer suffices because each tier is drawn immediately.
+const firScreen=[];
+function firMesh(points,indices){
+  const packed=[],map=new Map(),faces=new Int32Array(indices);
+  for(let i=0;i<faces.length;i++){
+    if((i&3)===3)continue;
+    const k=faces[i];
+    if(!map.has(k)){
+      map.set(k,packed.length/3);
+      packed.push(points[k*3],points[k*3+1],points[k*3+2])
+    }
+    faces[i]=map.get(k)
+  }
+  while(firScreen.length<packed.length/3)firScreen.push([0.,0.,0.]);
+  return {coords:new Float32Array(packed),faces}
+}
+// Fixed 3D whorls. Build each tier once in world units. The tips curve out and up.
+function growFir(o){
+  const next=rand(floor(o.seed*2304)),shade=next(),whorls=[];
+  const base=next()*.072+.22;
+  for(let j=0;j<13;j++){
+    const y=base+(1-base)*j/13,span=(1-y)**.81*(.314+next()*.054);
+    const count=7-floor(j/5),xyz=[],faces=[],needles=[],coarse=[];
+    function point(x,y,z){xyz.push(x*o.h,y*o.h,z*o.h);return xyz.length/3-1}
+    for(let k=0;k<count;k++){
+      const a=o.seed+j*2.43+TAU*(k+.19*next())/count;
+      const len=span*(.74+.34*next()),lift=.16*next()-.035;
+      const dye=.88+.16*shade+.09*next()+.05*sin(a);
+      const hue=shade<.5?0x233d30:0x344c29;
+      const dark=tint(hue,dye*.93),light=tint(hue,dye*1.08),glint=tint(0x465f3b,dye);
+      const dy=y+(next()-.5)*.032,sa=sin(a),ca=cos(a);
+      const pos=(u,h,v)=>point(u*sa+v*ca,h,u*ca-v*sa);
+      const n=7;
+      let prev,anchor;
+      for(let i=0;i<=n;i++){
+        const s=i/n,w=len*(1-s)*(.17+.134*sin(s*PI));
+        const l=len*s,bend=.05*len*sin(s*PI)*sin(a*23);
+        const h=dy-len*(.31*s*(2-s)-lift*s*s);
+        const mid=pos(l,h,bend),side=[];
+        for(let sign of [-1,1]){
+          const v=sign*w+bend,bottom=h-w*(.41+next()*.31);
+          const edge=pos(l,bottom,v);
+          if(i){
+            const u=prev.side[sign+1],ink=sign<0?light:dark;
+            faces.push(u,prev.mid,mid,ink);
+            if(i!==n)faces.push(u,mid,edge,ink);
+            if(i===3||i===5||i===n){
+              const start=anchor.side[sign+1];
+              coarse.push(start,anchor.mid,mid,ink);
+              if(i!==n)coarse.push(start,mid,edge,ink)
+            }
+            if(i<n){
+              // Splay narrow pen strokes past the heavier body of the branch.
+              const tip=pos(l+len*.091,bottom-len*(.05+next()*.077),v+sign*len*.066);
+              const split=pos(l+len*.038,bottom-len*.074,v+sign*len*.029);
+              needles.push(u,mid,tip,ink,mid,edge,split,i%3?ink:glint)
+            }
+          }
+          side[sign+1]=edge
+        }
+        prev={mid,side};
+        if(i===0||i===3||i===5)anchor=prev
+      }
+    }
+    whorls.push({y:y*o.h,span:span*o.h*1.18,
+      full:firMesh(xyz,faces.concat(needles)),coarse:firMesh(xyz,coarse)})
+  }
+  o.whorls=whorls
+}
+function fir(o,d,side){
+  const {x,z,r,h}=o;
+  if(abs(side)<r*1.5+max(d*cp+camY*sp,0)*W*.5/F){
+    place(x,0,z);
+    const barkMap=woods[floor(o.seed)%woods.length];
+    let last;
+    for(const [y,w] of [[-.03,1.31],[.43,.95],[h*.46,.65],[h,.02]]){
+      const row=[];
+      for(let k=0;k<=9;k++){
+        const a=k*TAU/9,R=r*w*(1+.07*sin(3*a+o.seed));
+        const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/9,493-y*62);
+        row.push(p);
+        if(k&&last){
+          const shade=.77+.11*sin(a);
+          woodFace(last[k-1],last[k],p,shade,0,barkMap);
+          woodFace(last[k-1],p,row[k-1],shade,0,barkMap)
+        }
+      }
+      last=row
+    }
+    place()
+  }
+  // Fold back only the boughs between the eye and the player. Keep trees to
+  // either side at their natural width and use the same fade in all views.
+  const clearance=h*.318+.66;
+  const near=clip((max(d-(camX-you.x)*sn-(camZ-you.z)*cs,abs(side))-.65)/clearance);
+  const screenTop=(cy*cp-F*sp)/(F*cp+cy*sp);
+  edge=5;
+  const screen=firScreen;
+  for(const tier of o.whorls){
+    const {y,span}=tier;
+    if(y-span*.69>camY+d*screenTop+abs(screenTop)*span)break;
+    if(abs(side)>span+W*.5*((d+span)*cp+(camY-y+span)*sp)/F)continue;
+    const spread=ease(max(near,(y-span*.56-max(1.9,camY))*.86));
+    if(spread<.001)continue;
+    const C=cs*spread,S=sn*spread;
+    const {coords,faces}=F*span>max(1,d)*57?tier.full:tier.coarse;
+    for(let i=0,k=0;i<coords.length;i+=3,k++){
+      const u=coords[i],v=coords[i+1]-camY,w=coords[i+2];
+      const z=d+u*S-w*C,q=1/(z*cp-v*sp||1e-8),p=screen[k];
+      p[0]=W*.5+(side+u*C+w*S)*F*q;p[1]=cy-(z*sp+v*cp)*F*q;p[2]=q
+    }
+    for(let i=0,end=faces.length;i<end;i+=4){
+      tri(screen[faces[i]],screen[faces[i+1]],screen[faces[i+2]],faces[i+3])
+    }
+  }
+  edge=2
+}
+
 function tree(o){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
+  if(o.spruce){
+    if(visible(o,h*.35,h)&&!behindTrunk(o,h*.35,h))fir(o,along,side);
+    return
+  }
   if(along>35+r||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
   if((along-r*2.7)*sp-camY*cp>cy/F*((along+r*2.7)*cp+camY*sp))return;
   place(x,0,z);
-  const far=along>14,n=far?20:36,repeats=r>1.5?4:2;
+  const far=along>14,n=far?21:32,paint=woods[floor(seed)%woods.length];
   const mist=clip((along-8)*.026,0,.31);
   let prev;
   for(let [y,size] of [[-.08,1.31],[.39,1.18],[1.24,1.042],[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[h*.66,.58],[h,.056]]){
@@ -485,24 +641,24 @@ function tree(o){
     for(let i=0;i<=n;i++){
       const a=i*TAU/n,wave=sin(a*7+seed+y*.18),swell=(.041+.071*max(0,1-y))*wave+.033*sin(3*a+seed);
       const R=r*(size+swell);
-      let p=woodPoint(offset+sin(a)*R,y,cos(a)*R,seed*29+i/n*256*repeats+14*wave,seed*83-99*y+26*sin(a*3+seed+y*.7)+13*wave);
+      let p=woodPoint(offset+sin(a)*R,y,cos(a)*R,seed*29+i/n*512+6*wave,491-51*y+7*sin(a*3+seed+y*.7)+5*wave);
       row.push(p);
       if(!prev||!i)continue;
-      let k=.915+.09*sin(a+.45)+.029*wave;
+      let k=.94+.146*sin(a+.67)+.023*wave;
       // The trunk is closed. Skip its rear-facing surface, except near the clip plane.
       const u=prev[i-1],v=prev[i],w=row[i-1];
-      if(min(u[2],v[2],p[2])<0||(v[0]-u[0])*(p[1]-u[1])<(p[0]-u[0])*(v[1]-u[1]))woodFace(u,v,p,k,mist);
-      if(min(u[2],p[2],w[2])<0||(p[0]-u[0])*(w[1]-u[1])<(w[0]-u[0])*(p[1]-u[1]))woodFace(u,p,w,k,mist)
+      if(min(u[2],v[2],p[2])<0||(v[0]-u[0])*(p[1]-u[1])<(p[0]-u[0])*(v[1]-u[1]))woodFace(u,v,p,k,mist,paint);
+      if(min(u[2],p[2],w[2])<0||(p[0]-u[0])*(w[1]-u[1])<(w[0]-u[0])*(p[1]-u[1]))woodFace(u,p,w,k,mist,paint)
     }
     prev=row;
     if((along-r*1.8)*sp+(y-camY)*cp>cy/F*((along+r*1.8)*cp+(camY-y)*sp))break
   }
-  if(along<18){
+  if(along<18&&along+r*2.7>0&&abs(side)<r*2.7+max(0,(along+r*2.7)*cp+camY*sp)*W*.5/F){
     for(let i=0;i<7;i++){
       let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
       if(!visible({x:o.x+1.39*r*dx,z:o.z+1.39*r*dz},1.06*r,1.61))continue;
       let last;
-      const count=far?5:10;
+      const count=far?4:7;
       for(let j=0;j<=count;j++){
         const s=j/count,off=.18*sin(s*8+i),step=mix(.77*r,length,s);
         const x=step*dx+off*dz,z=step*dz-off*dx,b=r*(.31-.263*s);
@@ -510,22 +666,15 @@ function tree(o){
         const row=[];
         for(let l=0;l<=6;l++){
           const ang=l*PI/6,d=cos(ang)*b;
-          const p=woodPoint(x+d*dz,high+sin(ang)*b*.85-.06,z-d*dx,l*33+seed*3,step*109+i*71);
+          const p=woodPoint(x+d*dz,high+sin(ang)*b*.85-.06,z-d*dx,l*19+seed*13,506-step*47+i*3);
           row.push(p);
           if(l&&j){
-            let k=.76+.21*sin(ang);
-            woodFace(last[l-1],last[l],p,k,mist);woodFace(last[l-1],p,row[l-1],k,mist)
+            let k=.81+.18*sin(ang);
+            woodFace(last[l-1],last[l],p,k,mist,paint);woodFace(last[l-1],p,row[l-1],k,mist,paint)
           }
         }
         last=row
       }
-    }
-  }
-  if(along>10&&h*.36<camY+(along+9)*((cy/F)*cp-sp)/(cp+(cy/F)*sp)){
-    for(let i=0;i<5;i++){
-      let a=i*2.4+seed,dx=sin(a),dz=cos(a),y=h*(.36+i*.104);
-      tube([0,y,0],[4*dx,y+3,4*dz],r*.47,.18,0x52342a);
-      ball(3.82*dx,y+4.4,3.82*dz,4.3,3.42,4.3,[0x34543a,0x3f653d,0x527943,0x315534,0x566d33][i],10)
     }
   }
   place()
@@ -627,12 +776,12 @@ function drawStill(){
   for(let o of treeOrder)tree(o);
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
-    const near=project(o.x,0,o.z)[2]>.077;
+    const near=project(o.x,0,o.z)[2]*F>59;
     const variant=floor(4*o.a/TAU);
     stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12)
   }
   for(const o of ferns)if(visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
-    const near=project(o.x,0,o.z)[2]*o.h>.079;
+    const near=project(o.x,0,o.z)[2]*o.h*F>61;
     stamp(template('fern'+near,()=>fern(near)),o,o.a)
   }
   const cap=template('cap',mushroom);
@@ -650,7 +799,7 @@ function drawStill(){
 }
 // The viewport, projection used by input, and the cel layer keep their full size.
 // Only rerasterize the background at a lower density on expensive camera moves.
-let scenicScale=1,plate=null,qualityCost=0,settled=0,motionFrames=0,cruise=1;
+let scenicScale=1,plate=null,qualityCost=0,settled=0,motionFrames=0,cruise=1,slowStart=false;
 function setScenicScale(value){scenicScale=clip(value,.5,1)}
 function tuneScene(cost,moved){
   if(inside||!moved){
@@ -659,8 +808,16 @@ function tuneScene(cost,moved){
     return
   }
   settled=0;
+  if(motionFrames===0)slowStart=cost>72;
   qualityCost=mix(qualityCost||cost,min(cost,180),.32);
-  if(++motionFrames<4)return;
+  // On a slow device avoid spending the whole first drag waiting for detail
+  // changes. Two expensive frames in a row are enough to enter motion detail.
+  if(++motionFrames<4){
+    if(motionFrames===2&&slowStart&&cost>72){
+      setScenicScale(.5);cruise=.5;motionFrames=0
+    }
+    return
+  }
   motionFrames=0;
   // Hysteresis keeps isolated slow frames and camera pauses from causing oscillation.
   if(qualityCost>43&&scenicScale>.5)setScenicScale(scenicScale>.76?.74:.5);
@@ -863,6 +1020,7 @@ function jump(){
   if(!act&&!down&&you.y<.01&&buried<.15){vy=5.1;hop()}
 }
 function transition(){
+  cancelOrbit();
   inside=!inside;goal=null;act='';elapsed=0;buried=0;down=false;
   exitTime=t;
   if(inside){
@@ -954,6 +1112,39 @@ function nextPoint(route,p,dest){
   while(route.length&&(length2(p,route[0])<.083||clearPath(p,route[1]||dest,dest===home)))route.shift();
   return route[0]||dest
 }
+// Inputs carry the unconsumed distance, so the final angle is independent of
+// the number of pointer events, refresh rate and the sign of a wrap at pi.
+let orbitRate=0,panTail=0,pitchTail=0,zoomGoal=null,recenter=null;
+function cancelOrbit(){
+  recenter=null;orbitRate=panTail=pitchTail=0;zoomGoal=null
+}
+function advanceCamera(dt,turn){
+  if(turn)recenter=null;
+  if(recenter){
+    const c=recenter;
+    c.time=min(.46,c.time+dt);
+    const u=c.time/.46,s=u*u*(3-2*u);
+    yaw=c.from+c.delta*s;pitch=mix(c.pitch,.21,s);dist=mix(c.dist,5.1,s);
+    if(u>=1)recenter=null;
+    return
+  }
+  if(turn||orbitRate){
+    const goal=1.95*turn,old=orbitRate,decay=Math.exp(-dt*17);
+    orbitRate=goal+(old-goal)*decay;
+    yaw+=goal*dt+(old-goal)*(1-decay)/17;
+    if(!turn&&abs(orbitRate)<.01){yaw+=orbitRate/17;orbitRate=0}
+  }
+  if(panTail||pitchTail){
+    const old=panTail,v=pitchTail,k=Math.exp(-dt*38);
+    panTail*=k;pitchTail*=k;
+    if(abs(panTail)+abs(pitchTail)<.00025)panTail=pitchTail=0;
+    yaw+=old-panTail;pitch=clip(pitch+v-pitchTail,.046,.74)
+  }
+  if(zoomGoal!==null){
+    dist=mix(dist,zoomGoal,1-Math.exp(-dt*18));
+    if(abs(dist-zoomGoal)<.0015){dist=zoomGoal;zoomGoal=null}
+  }
+}
 let followRoute=[],plannedAt=-1;
 function update(dt){
   const prevX=you.x,prevZ=you.z;
@@ -964,7 +1155,7 @@ function update(dt){
   const K=(...names)=>names.some(key=>keys.has(key))?1:0;
   let sx=K('ArrowRight','KeyD')-K('ArrowLeft','KeyA'),sz=K('ArrowDown','KeyS')-K('ArrowUp','KeyW');
   if(stick){sx+=stick.dx;sz+=stick.dy}
-  if(!inside)yaw+=dt*1.95*(K('KeyQ')-K('KeyR'));
+  if(!inside)advanceCamera(dt,K('KeyQ')-K('KeyR'));
   if(hypot(sx,sz)>.06)goal=null;
   const rate=down?4.7:inside?1.95:K('ShiftLeft','ShiftRight')?5.25:3.16;
   let dx=cos(yaw)*sx+sin(yaw)*sz,dz=-sin(yaw)*sx+cos(yaw)*sz;
@@ -997,7 +1188,7 @@ function update(dt){
   }
   if(act==='pour'||act==='pick'||act==='give'){
     const rel=atan2(sin(you.a-yaw),cos(you.a-yaw));
-    if(abs(rel)>1.10&&!look&&!keys.has('KeyQ')&&!keys.has('KeyR'))yaw+=Math.sign(rel)*(abs(rel)-.98)*(1-Math.exp(-dt*3.1))
+    if(abs(rel)>1.10&&!look&&!recenter&&!panTail&&!orbitRate&&!keys.has('KeyQ')&&!keys.has('KeyR'))yaw+=Math.sign(rel)*(abs(rel)-.98)*(1-Math.exp(-dt*3.1))
   }
   if(act==='hi')you.a=rotate(you.a,yaw,dt*6);
   move=mix(move,moving?1:0,1-Math.exp(-dt*21));
@@ -1155,13 +1346,16 @@ canvas.addEventListener('pointermove',e=>{
   }
   if(!s)return;
   const d=hypot(p.x-s.x,p.y-s.y);
-  if(d>7)s.drag=true;
+  if(!s.drag&&d>7){s.drag=true;s.prev={x:s.x,y:s.y}}
   if(s.drag){
     if(s.pad){
       stick=s;stick.dx=(p.x-s.x)/max(s.r,d);stick.dy=(p.y-s.y)/max(s.r,d)
     }else if(look===s&&!inside){
-      yaw-=(p.x-s.prev.x)*4.5/max(W,H*.69);
-      pitch=clip(pitch+(p.y-s.prev.y)*1.13/H,.046,.74)
+      recenter=null;
+      const dx=-(p.x-s.prev.x)*4.5/max(W,H*.69);
+      const dy=clip(pitch+pitchTail+(p.y-s.prev.y)*1.13/H,.046,.74)-pitch-pitchTail;
+      yaw+=dx*.75;panTail+=dx*.25;
+      pitch=clip(pitch+dy*.75,.046,.74);pitchTail+=dy*.25
     }
   }
   s.prev=p
@@ -1179,7 +1373,12 @@ canvas.addEventListener('pointerup',release);
 canvas.addEventListener('pointercancel',release);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{
-  e.preventDefault();if(!inside)dist=clip(dist+e.deltaY*.004,3.8,8.35)
+  e.preventDefault();
+  if(!inside){
+    recenter=null;
+    const unit=e.deltaMode===1?16:e.deltaMode===2?H:1;
+    zoomGoal=clip((zoomGoal??dist)+e.deltaY*unit*.004,3.8,8.35)
+  }
 },{passive:false});
 canvas.addEventListener('dblclick',e=>{let p=screenPos(e);if(!targetAt(p.x,p.y))jump()});
 const codes=['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','KeyA','KeyS','KeyW','KeyD','ShiftLeft','ShiftRight','Space','KeyE','KeyF','Enter','KeyH','KeyM','KeyX','Escape','Home','KeyQ','KeyR','KeyC'];
@@ -1196,12 +1395,17 @@ window.addEventListener('keydown',e=>{
     case 'Space':jump();break;
     case 'KeyX':toggleDig(true);break;
     case 'KeyE':case 'Enter':use();break;
-    case 'KeyC':if(!inside){yaw=you.a+PI;pitch=.21;dist=5.1}break;
+    case 'KeyC':
+      if(!inside){
+        cancelOrbit();
+        recenter={from:yaw,delta:rotate(yaw,you.a+PI,1)-yaw,pitch,dist,time:0}
+      }
+      break;
     case 'Escape':goal=null;if(show)hints();toggleDig(false);break
   }
 });
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyX')toggleDig(false)});
-window.addEventListener('blur',()=>{keys.clear();stick=look=goal=null;touches.clear();down=false});
+window.addEventListener('blur',()=>{cancelOrbit();keys.clear();stick=look=goal=null;touches.clear();down=false});
 window.addEventListener('resize',()=>{if(ready)resolution()});
 document.addEventListener('visibilitychange',()=>{
   prev=0;

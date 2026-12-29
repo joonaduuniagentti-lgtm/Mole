@@ -17,20 +17,29 @@ function place(x=0,y=0,z=0,a=0,s=1){
 }
 function viewpoint(p){
   sn=sin(yaw);cs=cos(yaw);
-  // Keep the viewing radius while lifting the camera over an obstructed sightline.
-  let reach=dist;
-  const radius=dist/cos(pitch);
+  // Solve the lift in angle space. A rounded approach and a soft shoulder keep
+  // the derivative finite both at a tangent and at a grazing camera pitch.
+  const radius=dist/cos(pitch),maxTilt=Math.acos(.26/radius);
+  let tilt=pitch;
   if(!inside)for(const o of trees){
     const x=o.x-p.x,z=o.z-p.z,along=x*sn+z*cs,side=abs(x*cs-z*sn);
-    const r=o.r*1.14+.15;
-    if(along<=0||along>dist+r+1||side>=r+1)continue;
-    const edge=along-sqrt(max(0,(r+.46)**2-side*side));
-    const sideClear=clip((side-r+.15)/1.15),behind=clip(1-along/1.26);
-    const s=max(sideClear,behind);
-    const horizontal=mix(max(.24,edge),dist,s*s*(3-2*s));
-    reach=min(reach,horizontal)
+    const r=o.r*1.22+.24,margin=1.28+.13*dist;
+    if(along<=-.28||along>dist+r+1||side>=r+margin)continue;
+    const inset=r-.5*side*side/(r+.36*side*side/r);
+    const approach=dist-along+inset;
+    if(approach<=-1)continue;
+    const pull=approach<1?(approach+1)**2*.25:approach;
+    const limit=Math.acos(max(.26,dist-pull)/radius);
+    const sideWeight=clip((r+margin-side)/margin),forwardWeight=ease((along+.28)/(o.spruce?.93:1.54));
+    const weight=ease(sideWeight)*forwardWeight;
+    const desired=mix(pitch,limit,weight);
+    // Ease the handover when two trunks overlap in projection.
+    const blendWidth=min(.12,tilt-pitch,desired-pitch);
+    const overlap=max(0,blendWidth-abs(tilt-desired));
+    tilt=min(maxTilt,max(tilt,desired)+(overlap?overlap*overlap/(4*blendWidth):0))
   }
-  cp=reach/radius;sp=sqrt(max(0,1-cp*cp));
+  cp=cos(tilt);sp=sin(tilt);
+  const reach=radius*cp;
   camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+radius*sp;
   cy=H*(inside?.633:.49)
 }
@@ -134,9 +143,56 @@ function reducePaint(src,n){
   return dest
 }
 let middleGrass,farGrass;
+// Wrap each wash once around the trunk. Vertical strokes bend with knots;
+// short, cool marks gather near the roots. All pigment is baked at startup.
+const woods=[];
+function woodWash(seed,palette){
+  const next=rand(seed),rag=wash(32,seed+7),cloud=wash(8,seed+48);
+  const surface=new Uint32Array(512*512),pigments=palette.map(color);
+  const vein=Float32Array.from({length:512},(_,x)=>17*sin(x*TAU/512));
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const f=cloud(x/64,y/64),g=rag(x/16,y/16);
+    const src=bark[(x>>1)+(y<<8)];
+    const ink=blend(pigments[0],pigments[1],clip(.46+f*.79+g*.27));
+    surface[(y<<9)+x]=blend(ink,src,.12)
+  }
+  for(let k=0;k<335;k++){
+    const start=next()*512,top=floor(next()*512),length=22+floor(288*next());
+    const width=k<66?5+next()*16:k<174?1+next()*4:.6+next()*1.25;
+    const hue=pigments[k<66?k%2:2+k%3],power=.21+next()*.48;
+    const phase=floor(next()*512);
+    for(let i=0;i<length;i++){
+      const y=(top+i)&511,v=i/length;
+      const u=start+.48*vein[(y*2+phase)&511]+11*cloud(start/64,y/64)+4*rag(start/16,y/16);
+      const w=width*(.69+.38*sin(phase+.061*i))*sin(v*PI);
+      for(let x=floor(u-w);x<=u+w;x++){
+        const j=(y<<9)+(x&511);
+        surface[j]=blend(surface[j],hue,power*clip((w-abs(x-u)+.66)*.75)*(.68+.32*next()))
+      }
+    }
+  }
+  for(let i=0;i<145;i++){
+    const x0=next()*512,y0=i<53?next()*512:472+next()*49,rad=2+next()*15;
+    const ink=pigments[i%2+5];
+    for(let k=0;k<14;k++){
+      const u=x0+rad*(next()-.5),v=y0+rad*(next()-.5),r=next()*3.4+.68;
+      for(let y=floor(v-r);y<v+r;y++)for(let x=floor(u-r);x<u+r;x++){
+        if(y<0||y>=512)continue;
+        const j=(y<<9)+(x&511),a=1-((x-u)**2+(y-v)**2*1.52)/(r*r);
+        if(a>0)surface[j]=blend(surface[j],ink,(.29+.5*next())*a)
+      }
+    }
+  }
+  return surface
+}
+
 function prepare(){
   sky=samplePhoto(horizonArt,0,0,2116,743,2048,512);
   bark=samplePhoto(field,3,7,192,303,256,512);
+  woods.push(
+    woodWash(377,[0x503b35,0x927157,0x35282a,0xc9986a,0x573935,0x8e9959,0x506033]),
+    woodWash(492,[0x433434,0x866756,0x342527,0xbc8665,0x674745,0x90a076,0x577052]),
+    woodWash(902,[0x59443a,0xa37e59,0x382927,0xd7b382,0x694234,0x9b9f5d,0x5c672e]));
   paper();ground=meadow();
   middleGrass=reducePaint(ground,512);farGrass=reducePaint(middleGrass,256)
 }
@@ -292,7 +348,7 @@ function shade(x,z,w,d,opacity=.24){
     }
   }
 }
-// 1 = animated cel, 2 = painted scenery, 3 = already glazed, 4 = resolved hero,
+// 1 = animated cel, 2 = painted scenery, 3 = already glazed, 4 = resolved hero, 5 = fir,
 // 12 = outlined flower. Actor part numbers live only in the supersampled layer.
 const fibre=new Int8Array(256*256);
 function paper(){
@@ -338,7 +394,13 @@ function inkEdges(bake=false){
       }
       if(bake)mesh[i]=3;
       const d=1/q;
-      if(d<12){
+      if(id===5){
+        // Two scales of broken pigment along the bough, in world space.
+        const U=offsetU+(u0+i*du)*d,V=offsetV+(v0+i*dv)*d;
+        const mark=fibre[(floor(U*.52)&255)+((floor(V*1.14)&255)<<8)]+
+          fibre[(floor(U*.14)&255)+((floor(V*.29)&255)<<8)];
+        col=lerp8(col,mark>0?0xff659b90:0xff231808,(abs(mark)*clip((22-d)/10)*2.1)|0)
+      }else if(d<12){
         // Reconstruct two oblique axes from the depth buffer. Pigment stays on the
         // surface through pans, zoom, camera lifts and render scale changes.
         const n=fibre[(floor(offsetU+(u0+i*du)*d)&255)+((floor(offsetV+(v0+i*dv)*d)&255)<<8)];
@@ -400,7 +462,7 @@ function woodPoint(x,y,z,u,v){
   const p=vertex(x,y,z);
   p.push(u*p[2],v*p[2]);return p
 }
-function woodFace(a,b,d,k,fog,surface=bark){
+function woodFace(a,b,d,k,fog,surface){
   if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8){
     if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>woodFace(u,v,w,k,fog,surface));
     return
@@ -424,11 +486,16 @@ function woodFace(a,b,d,k,fog,surface=bark){
     q+=(left-l)*dq;u+=(left-l)*du;v+=(left-l)*dv;
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
       if(q<=depth[i])continue;
-      const D=1/q,U=u*D,V=v*D,x=floor(U),j=floor(V),a=x&511,b=j&1023;
-      const s=a<256?a:511-a,t=b<512?b:1023-b;
-      const h=a===255||a===511?0:a<256?1:-1,l=b===511||b===1023?0:b<512?256:-256;
-      const off=s+(t<<8),f=((U-x)*256)|0;
-      const pigment=lerp8(lerp8(surface[off],surface[off+h],f),lerp8(surface[off+l],surface[off+h+l],f),((V-j)*256)|0);
+      const D=1/q,U=u*D,V=v*D;
+      let pigment;
+      if(surface!==loam) pigment=sampleGround(surface,U,V,511,9);
+      else {
+        const x=floor(U),j=floor(V),a=x&511,b=j&1023;
+        const s=a<256?a:511-a,t=b<512?b:1023-b;
+        const h=a===255||a===511?0:a<256?1:-1,l=b===511||b===1023?0:b<512?256:-256;
+        const off=s+(t<<8),f=((U-x)*256)|0;
+        pigment=lerp8(lerp8(surface[off],surface[off+h],f),lerp8(surface[off+l],surface[off+h+l],f),((V-j)*256)|0)
+      }
       let col=lerp8(pigment,glaze,opacity);
       pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;depth[i]=q;mesh[i]=2
     }
