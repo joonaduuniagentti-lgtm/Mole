@@ -417,7 +417,7 @@ function inkEdges(bake=false){
         const U=offsetU+(u0+i*du)*d,V=offsetV+(v0+i*dv)*d;
         const mark=fibre[(floor(U*.52)&255)+((floor(V*1.14)&255)<<8)]+
           fibre[(floor(U*.14)&255)+((floor(V*.29)&255)<<8)];
-        col=lerp8(col,mark>0?0xff659b90:0xff231808,(abs(mark)*clip((22-d)/10)*2.1)|0)
+        col=lerp8(col,mark>0?0xff558c7d:0xff231808,(abs(mark)*clip((23-d)/11)*1.8)|0)
       }else if(d<12){
         // Reconstruct two oblique axes from the depth buffer. Pigment stays on the
         // surface through pans, zoom, camera lifts and render scale changes.
@@ -425,7 +425,7 @@ function inkEdges(bake=false){
         const a=abs(n)*clip((12-d)/6);
         col=lerp8(col,n>0?0xffc9e6db:0xff162207,(a*(id===12?.61:1.55))|0)
       }
-      const f=clip((d-5.8)/14)*.54;
+      const f=clip((d-5.8)/14)*(id===5?.43:.54);
       if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
       if(d>22)col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(clip((d-22)/10)*256)|0);
       pixels[i]=col
@@ -480,9 +480,9 @@ function woodPoint(x,y,z,u,v){
   const p=vertex(x,y,z);
   p.push(u*p[2],v*p[2]);return p
 }
-function woodFace(a,b,d,k,fog,surface){
+function woodFace(a,b,d,k,fog,surface,offset=0){
   if(a[2]<=0||b[2]<=0||d[2]<=0||max(a[2],b[2],d[2])>8){
-    if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>woodFace(u,v,w,k,fog,surface));
+    if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>woodFace(u,v,w,k,fog,surface,offset));
     return
   }
   if(a[1]>b[1])[a,b]=[b,a];
@@ -491,6 +491,7 @@ function woodFace(a,b,d,k,fog,surface){
   const top=max(0,ceil(a[1])),bot=min(H,ceil(d[1]));
   if(top>=bot||min(a[0],b[0],d[0])>=W||max(a[0],b[0],d[0])<0)return;
   const dh=1/(d[1]-a[1]);
+  const cutout=surface===firProfiles;
   const glaze=k<1?0xff170e17:0xff7aabd8,opacity=(abs(1-k)*256)|0,mist=(fog*256)|0;
   for(let y=top;y<bot;y++){
     const m=y<b[1]?a:b,n=y<b[1]?b:d;
@@ -502,6 +503,15 @@ function woodFace(a,b,d,k,fog,surface){
     let q=mix(a[2],d[2],s),u=mix(a[3],d[3],s),v=mix(a[4],d[4],s);
     const dq=(mix(m[2],n[2],t)-q)*inv,du=(mix(m[3],n[3],t)-u)*inv,dv=(mix(m[4],n[4],t)-v)*inv;
     q+=(left-l)*dq;u+=(left-l)*du;v+=(left-l)*dv;
+    if(cutout){
+      for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
+        if(q<=depth[i])continue;
+        // The core is solid. Discard gaps between sprays before writing depth.
+        if(v>0&&v*255>q*surface[offset+((u/q)|0)])continue;
+        pixels[i]=k;depth[i]=q;mesh[i]=5
+      }
+      continue
+    }
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=dq,u+=du,v+=dv){
       if(q<=depth[i])continue;
       const D=1/q,U=u*D,V=v*D;

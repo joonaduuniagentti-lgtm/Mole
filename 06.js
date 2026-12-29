@@ -30,14 +30,14 @@ function populate(){
   // Off-centre groves with openings towards the pond, berries and meadow.
   const pine=rand(481);
   for(const [x,z,h] of [
-    [-5.92,-7.28,27],[-3.97,-9.6,22],[-7.46,-11.62,32],
-    [4.34,-8.19,25],[7.28,-9.73,29],[3.22,-12.1,21],
+    [-9.53,-8.86,27],[-6.67,-9.6,22],[-10.16,-11.72,32],
+    [7.04,-8.19,25],[9.72,-10.96,29],[5.92,-12.1,21],
     [10.55,-1.37,24],[12.52,.61,27],[6.58,8.08,25],
     [-3.14,9.6,29],[-4.45,12.3,23],[-10.12,.18,25],
     [-12.64,5.67,31],[-8.37,7.15,23],[10.32,-15.5,26],
-    [-4.56,-24.12,28],[3.31,-23.82,24],[5.41,-22.05,30]
+    [-10.45,-22.44,28],[9.925,-23.82,24],[12.025,-22.05,30]
   ]){
-    trees.push({x,z,h,r:h*.033,seed:pine()*57,spruce:true})
+    trees.push({x,z,h,r:h*.025,seed:pine()*57,spruce:true})
   }
   const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
@@ -505,59 +505,78 @@ function spire(o){
     }
   }
 }
-// Each whorl is a rigid mesh in world units. The shared screen buffer is
-// consumed by stamp before the next whorl reuses it.
+// Each branch is a folded strip. Its two anchored faces carry a band of
+// irregular, rounded brush marks. Generate the cut edges once, in branch
+// coordinates, so they cannot turn or change with the camera or render scale.
 const firScreen=[];
+const firProfiles=new Uint8Array(64*1024);
+function paintSprays(){
+  const R=rand(9043);
+  for(let n=0;n<64;n++){
+    const start=n*1024,count=6+floor(n/4);
+    for(let j=0;j<count;j++){
+      const centre=(j+.26+.48*R())/count;
+      const radius=(.21+.29*R())/count;
+      const drop=(.43+.56*R())*(.87+.13*cos(j*2.7+n));
+      for(let k=max(0,floor((centre-radius)*1024));k<=min(1023,ceil((centre+radius)*1024));k++){
+        const s=(k/1024-centre)/radius;
+        const v=drop*sqrt(max(0,1-s*s));
+        firProfiles[start+k]=max(firProfiles[start+k],floor(255*v))
+      }
+    }
+  }
+}
+paintSprays();
 function growFir(o){
-  const next=rand(floor(o.seed*2304)),shade=next(),whorls=[];
-  const base=5.38+next()*.46,levels=ceil((o.h-base)/1.07);
+  const next=rand(floor(o.seed*2304)),whorls=[];
+  const phase=next()*TAU,base=5.68+next()*.48,levels=Math.round((o.h-base)/1.04);
+  const dye=[0x17342a,0x243b23,0x18392e,0x263e2c][floor(next()*4)];
   o.low=o.h;o.crown=0;
   for(let j=0;j<levels;j++){
-    const f=j/levels,y=mix(base,o.h,f),span=(1-f)**.81*(o.h*.136+.35*next());
-    const count=7-floor(f*3),points=[],faces=[];
-    function point(x,y,z){points.push(x,y,z);return points.length/3-1}
-    for(let k=0;k<count;k++){
-      const a=o.seed+j*2.43+TAU*(k+.19*next())/count;
-      const len=span*(.78+.29*next()),lift=.16*next()+.055;
-      const dye=.88+.16*shade+.09*next()+.05*sin(a);
-      const hue=shade<.5?0x233d30:0x344c29;
-      const dark=tint(hue,dye*.93),light=tint(hue,dye*1.08),glint=tint(0x465f3b,dye);
-      const dy=y+(next()-.5)*.39,sa=sin(a),ca=cos(a);
-      const pos=(u,h,v)=>point(u*sa+v*ca,h,u*ca-v*sa);
-      const n=9;
-      let prev;
-      for(let i=0;i<=n;i++){
-        const s=i/n,w=len*(1-s)*(.078+.11*sin(s*PI));
-        const l=len*s,bend=.05*len*sin(s*PI)*sin(a*23);
-        const h=dy-len*(.29*s*(2-s)-lift*s*s);
-        const mid=pos(l,h,bend),side=[];
-        for(let sign of [-1,1]){
-          const v=sign*w+bend,bottom=h-w*(.41+next()*.31);
-          const rim=i===n?mid:pos(l,bottom,v);
-          if(i){
-            const u=prev.side[sign+1],ink=sign<0?light:dark;
-            faces.push(u,prev.mid,mid,ink);
-            if(i<n){
-              faces.push(u,mid,rim,ink);
-              // Fine drooping sprays shorten and sweep up towards the tip.
-              const spray=len*(.12-.075*s)*(.56+.55*next());
-              const tip=pos(l+spray*.87,bottom-spray*.74,v+sign*spray*.61);
-              const split=pos(l+spray*.24,bottom-spray*.51,v+sign*spray*.45);
-              faces.push(u,rim,tip,ink,u,rim,split,i%3?ink:glint)
-            }
-          }
-          side[sign+1]=rim
-        }
-        prev={mid,side}
+    const f=1-(1-j/levels)**1.22;
+    const y=mix(base,o.h-.28,f)+.31*(next()-.5);
+    const span=.212*o.h*(1-f)**.74*(.94+.13*next());
+    const angle=PI*.5+.27*sin(j*1.37+phase)+.25*cos(phase);
+    const points=[],strips=[],uv=[];
+    function point(x,y,z,u,v){
+      points.push(x,y,z);uv.push(u,v);return points.length/3-1
+    }
+    for(let k=0;k<6;k++){
+      const a=angle+k*TAU/6+.19*(next()-.5),sa=sin(a),ca=cos(a);
+      const len=span*(k%3===0?.925+.133*next():.51+.31*next());
+      const root=y+.16*(next()-.5),offset=.2*(next()-.5);
+      const slope=.202+.037*next(),lift=.063+.056*next(),bend=(next()-.5)*.175;
+      const thick=min(.93,len*.183),shade=.87+.23*next()+.055*sa;
+      const steps=3+ceil(len*1.25);
+      const pos=(u,h,v,s,t)=>point(u*sa+v*ca,h,u*ca-v*sa,s,t);
+      const masks=[],inks=[];
+      for(let i=0;i<2;i++){
+        const row=clip(floor(1+len*2.4+next()*2),0,15)*4+floor(4*next());
+        masks.push(row*1024);
+        inks.push(tint(dye,shade*(i?.94:1.04)))
       }
+      // One centre shared by both sides. Each strip stores only its end
+      // index, two pigment colours and two offsets into the brush table.
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,u=len*t,p=1-t,w=len*(.055+.026*sin(t*PI))*p**.74;
+        const h=root-len*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
+        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.43+.028)*(.96+.085*next())*min(1,p*16);
+        const drop=(.087+.253*sqrt(p))*min(1,len/4)*min(1,p*7);
+        const s=t*1023,under=max(0,s-1023*(drop+.87*m)*1.12/len);
+        const width=w*1.09+drop*.28;
+        pos(u,h+.54*m,v,s,-.87*m/max(.015,drop));
+        pos(u,h-.33*m-drop,v-width,under,1);
+        pos(u,h-.33*m-drop,v+width,under,1)
+      }
+      strips.push(points.length/3,inks[0],inks[1],masks[0],masks[1])
     }
     const xyz=new Float32Array(points);
     let r=0,lo=Infinity,hi=-Infinity;
     for(let i=0;i<xyz.length;i+=3){
       r=max(r,hypot(xyz[i],xyz[i+2]));lo=min(lo,xyz[i+1]);hi=max(hi,xyz[i+1])
     }
-    while(firScreen.length<xyz.length/3)firScreen.push([0.,0.,0.]);
-    whorls.push({xyz,faces:new Int32Array(faces),screen:firScreen,r,lo,hi});
+    while(firScreen.length<xyz.length/3)firScreen.push([0.,0.,0.,0.,0.]);
+    whorls.push({xyz,uv:new Float32Array(uv),strips:new Int32Array(strips),screen:firScreen,r,lo,hi});
     o.low=min(o.low,lo);o.crown=max(o.crown,r)
   }
   o.whorls=whorls
@@ -566,24 +585,25 @@ function growFir(o){
 // dangling needles and the far side of the tree, even at grazing angles.
 function firVisible(d,side,r,lo,hi){
   const far=(d+r)*cp+(camY-lo)*sp;
-  return far>=.125&&abs(side)<=r+W*.5*far/F&&
-    ((d-r)*sp+(lo-camY)*cp)*F<=cy*far&&
-    ((d+r)*sp+(hi-camY)*cp)*F>=(cy-H)*far
+  if(far<.125||abs(side)>r+W*.5*far/F)return false;
+  const top=F*sp-cy*cp,bottom=F*cp-(H-cy)*sp;
+  return d*top+(lo-camY)*(F*cp+cy*sp)<=abs(top)*r&&
+    (d+r)*(F*sp+(H-cy)*cp)+((bottom>0?hi:lo)-camY)*bottom>=0
 }
 function fir(o,d,side){
   const {x,z,r,h}=o;
-  if(firVisible(d,side,r*1.41,-.03,h)){
+  if(firVisible(d,side,r*1.41,-.045,h)){
     place(x,0,z);
     const barkMap=woods[floor(o.seed)%woods.length];
     let last;
-    for(const [y,w] of [[-.03,1.31],[.43,.95],[h*.46,.65],[h,.02]]){
+    for(const [y,w] of [[-.045,1.28],[.28,1.08],[.76,.99],[h*.32,.74],[h*.64,.435],[h*.88,.18],[h,.005]]){
       const row=[];
-      for(let k=0;k<=9;k++){
-        const a=k*TAU/9,R=r*w*(1+.07*sin(3*a+o.seed));
-        const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/9,493-y*62);
+      for(let k=0;k<=14;k++){
+        const a=k*TAU/14,R=r*w*(1+.042*sin(5*a+o.seed+y*.33));
+        const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/14,493-y*62);
         row.push(p);
         if(k&&last){
-          const shade=.77+.11*sin(a);
+          const shade=.56+.10*sin(a);
           woodFace(last[k-1],last[k],p,shade,0,barkMap);
           woodFace(last[k-1],p,row[k-1],shade,0,barkMap)
         }
@@ -704,7 +724,7 @@ function template(key,build){
   templates.set(key,shape);return shape
 }
 function stamp(shape,o,a=0,ink=2,scale=o.h){
-  const {xyz,faces,screen}=shape;
+  const {xyz,faces,screen,uv,strips}=shape;
   const dx=o.x-camX,dz=o.z-camZ,side=dx*cs-dz*sn,along=-dx*sn-dz*cs;
   const C=cos(a-yaw)*scale,S=sin(a-yaw)*scale;
   for(let i=0,k=0;i<xyz.length;i+=3,k++){
@@ -713,7 +733,24 @@ function stamp(shape,o,a=0,ink=2,scale=o.h){
     p[0]=W*.5+(side+x*C+z*S)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
   }
   edge=ink;
-  for(let i=0;i<faces.length;i+=4){
+  if(uv){
+    for(let i=0,k=0;i<uv.length;i+=2,k++){
+      const p=screen[k];
+      p[3]=uv[i]*p[2];p[4]=uv[i+1]*p[2]
+    }
+    for(let i=0,start=0;i<strips.length;i+=5){
+      const end=strips[i];
+      for(let side=1;side<=2;side++){
+        const dye=strips[i+side],offset=strips[i+side+2];
+        for(let j=start;j<end-3;j+=3){
+          const a=screen[j],b=screen[j+side],c=screen[j+3];
+          woodFace(a,b,c,dye,0,firProfiles,offset);
+          if(j+6<end)woodFace(b,screen[j+3+side],c,dye,0,firProfiles,offset)
+        }
+      }
+      start=end
+    }
+  }else for(let i=0;i<faces.length;i+=4){
     tri(screen[faces[i]],screen[faces[i+1]],screen[faces[i+2]],faces[i+3])
   }
   edge=2
