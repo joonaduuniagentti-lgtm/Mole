@@ -93,6 +93,7 @@ function populate(){
   plants.push({x:home.x-1.46,z:home.z+.89,h:.44,a:.64,n:3,col:colors[1]});
   rootClusters();
   for(const o of trees)if(o.spruce)growFir(o);
+  copses();
   treeOrder.push(...trees);
   paintSoil();shore();plantBeds();groundLight();paths()
 }
@@ -271,6 +272,7 @@ function plantBeds(){
         x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,hold:0,pressed:false};
     }
   }
+  bed(scrub,.51,14,.62);
   bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
   bed(bells,.55,12,1.08);bed(spires,.29,13,1.12);bed(rushes,.42,11,1.04);
   bed(pads,.86,12,.46);bed([fruit],.74,16,.68,false);
@@ -442,8 +444,8 @@ function sway(dt,px,pz,mx,mz){
       // Light contact only turns the flower. As the stem lies down
       // fold the whole spray towards the soil, using one compression
       // for all petals regardless of their distance from the walker.
-      b.fold=1.6*ease((magnitude-.74)/.26)/o.h;
-      b.flat=ease((magnitude-.73)/.26)
+      b.fold=o.bush?0:1.6*ease((magnitude-.74)/.26)/o.h;
+      b.flat=o.bush?0:ease((magnitude-.73)/.26)
     }
   }
 }
@@ -548,6 +550,12 @@ function groundLight(){
     }
   }
   for(const tree of trees){
+    if(tree.kind){
+      const w=tree.crown||tree.h;
+      dab(tree.x-.22*w,tree.z,w*1.31,w,59);
+      dab(tree.x,tree.z,tree.r*2.7,tree.r*2.4,147);
+      continue
+    }
     const {x,z}=tree,r=tree.spruce?tree.r*1.6:tree.r;
     if(tree.spruce)dab(x,z,tree.r*2.75,tree.r*3.2,137);
     dab(x,z,r*3.1,r*2.7,78);
@@ -557,7 +565,7 @@ function groundLight(){
       dab(x+d*sin(angle)-.74,z+d*cos(angle)+.19,.25+R()*.92,.28+R()*.81,R()<.37?-52:47)
     }
   }
-  for(let o of [...plants,...shrooms,...ferns,...bells,...docks,...spires])dab(o.x,o.z,o.h*.71,o.h*.61,72);
+  for(let o of [...plants,...shrooms,...ferns,...bells,...docks,...spires,...scrub])dab(o.x,o.z,o.h*.71,o.h*.61,72);
   for(let o of shrubs)dab(o.x,o.z,o.h*1.07,o.h*.85,72);
   dab(home.x,home.z,2.43,2.38,164);
   for(let i=0;i<32;i++){
@@ -955,7 +963,288 @@ function fir(o,d,side,mode){
   }
 }
 
+// Fixed planting sites in the gaps between the old whorls. Do this after
+// generating the meadow so the old seed streams and flower beds stay put.
+const scrub=[];
+function copses(){
+  const next=rand(6143);
+  const sites={
+    birch:[[2,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
+      [-11.25,8.5,7.3],[14.75,9.75,9.6],[19,10.25,8.2],[2.5,24.75,10]],
+    pine:[[-1.96,-9.3,6.82],[-7.5,14.75,8.6],[-10.75,14.75,6.6],[17.75,-.25,7.5],
+      [16.75,-7.25,7.1],[11,-15.75,6.7],[22,11.75,9],[-1.75,24.75,8.4]],
+    lime:[[-14.75,-5,9.4],[-7.75,23.75,8],[24,-6.75,7.8],[12.86,6.81,7.2],[-23.5,-8.5,7.7]],
+    gold:[[6.5,2.75,5.6],[-4.25,14.25,5.9],[-12,-6.75,5.8],[8.25,14.75,6.3],
+      [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
+    stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
+  };
+  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h] of rows){
+    const r=h*({birch:.029,pine:.021,lime:.044,gold:.019,stump:.46})[kind];
+    const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
+    if(kind!=='stump'){
+      o.low=h*({pine:.358,birch:.36,gold:.45,lime:.34})[kind];
+      o.crown=h*(kind==='gold'?.25:.36);
+      o.ceiling=[{x,z,r:o.crown,h:o.low-1.47}]
+    }
+    if(kind==='stump')o.a=atan2(-x,-z)+.17;
+    trees.push(o)
+  }
+  // The bushes are soft. Each lobe has a root and can yield on its own.
+  function bank(x,z,h,kind,a){
+    for(let i=0;i<3;i++){
+      const d=(i===0?0:i===1?-.61:.55)*h;
+      const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.69,.54][i],kind,a:TAU*next()};
+      if(poolDist(p.x,p.z)>1.12&&trees.every(t=>length2(t,p)>t.r*1.25+p.h*.22)&&
+        shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.4)&&length2(fruit,p)>1.6)scrub.push(p)
+    }
+  }
+  bank(-4.9,-6.9,1.57,'lime',-.25);bank(-5.83,-5.95,1,'star',.46);
+  bank(4.44,-7.75,1.53,'berry',.28);bank(5.96,-7.4,1.01,'star',.15);
+  bank(-2.93,-10.25,1.29,'star',.54);bank(3.9,-12.85,1.32,'lime',-.21);
+  bank(-6.43,-14.14,1.33,'berry',.7);bank(-2.85,-23.36,1.54,'lime',.4);
+  bank(1,-23.75,1.37,'berry',-.54);bank(7.7,2.12,1.21,'star',1.22);
+  bank(-6.9,3.98,1.36,'berry',1.4);bank(1.48,9.31,1.18,'lime',.24);
+  for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12){
+    const a=next()*TAU;
+    bank(t.x+1.49*sin(a),t.z+1.49*cos(a),.92+next()*.72,['lime','star','berry'][floor(next()*3)],-a)
+  }
+}
+// Ellipsoidal underpainting with tufts growing in the local tangent plane.
+// The silhouettes and brush marks turn with the tree, even at grazing angles.
+function foliage(x,y,z,w,h,d,kind,next){
+  const [base,dye]=({birch:[0x70ab83,0x235942],lime:[0xcbd568,0x61985a],
+    star:[0x355f43,0x102f28],berry:[0x517937,0xe68c37]})[kind];
+  const phase=next()*TAU;
+  const N=14,rows=9;
+  const bulge=(a,s)=>1+(.064*sin(a*3+phase+2*s)+.038*sin(5*a+phase-4*s))*(1-s*s);
+  const tilt=.16*sin(phase);
+  let last;
+  for(let j=0;j<=rows;j++){
+    const b=PI*(j/rows-.5),s=sin(b),c=cos(b),ring=[];
+    for(let i=0;i<N;i++){
+      const a=i*TAU/N+.15*(j%2),r=c*(bulge(a,s)-.025);
+      ring.push(vertex(x+w*(r*sin(a)+s*tilt),y+h*s,z+d*r*cos(a)))
+    }
+    if(j)for(let i=0;i<N;i++){
+      const k=(i+1)%N;
+      quad(last[i],last[k],ring[k],ring[i],tint(base,.88+.13*s+.054*sin(i*TAU/N)+next()*.095))
+    }
+    last=ring
+  }
+  const dot=kind==='berry'||kind==='birch',count=dot?213:kind==='star'?65:106;
+  for(let i=0;i<count;i++){
+    const a=phase+i*2.39996,u=sin(a),v=cos(a),s=2*(i+.5)/count-1,c=sqrt(1-s*s);
+    const R=bulge(a,s);
+    function point(l,t,n){
+      const lat=s*n+c*t,rad=c*(n+R-1)-s*t;
+      return vertex(x+w*(rad*u+v*l+tilt*lat),y+h*lat,z+d*(rad*v-u*l))
+    }
+    const k=.82+.17*s+.24*next(),col=tint(kind==='berry'&&i%3===0?0xc3ca56:dye,k);
+    if(dot){
+      const size=.035+next()*.04;
+      const p=point(-size,0,1.008),q=point(size,0,1.008);
+      for(const sign of [-1,1]){
+        const b=sign*size*.975;
+        quad(p,point(-size*.51,b,1.008),point(size*.51,b,1.008),q,col)
+      }
+    }else{
+      const star=kind==='star',n=star?7:3,turn=star?next()*PI:(next()-.5)*.49;
+      const root=point(0,-.08,1.002);
+      for(let j=0;j<n;j++){
+        const angle=turn+(star?j*TAU/n:(j-1)*.86),l=sin(angle),t=cos(angle);
+        const size=(star?.26:.205)*(.8+.41*next()),b=size*(star?.17:.225);
+        const tip=point(l*size,t*size-.08,1.081);
+        const mid=f=>point(l*size*.48+f*t*b,t*size*.48-f*l*b-.08,1.065);
+        quad(root,mid(1),tip,mid(-1),col)
+      }
+    }
+  }
+}
+function youngTree(kind,variant,stem){
+  const next=rand(361+variant*797),white=kind==='birch',pine=kind==='pine',gold=kind==='gold';
+  const bark=white?0xfff6d8:pine?0x443425:gold?0x703e1d:0xac6f32;
+  const r=white?.027:pine?.02:gold?.018:.043;
+  // A continuous tapered bole. Birch markings are tapered chips on the
+  // surface, with alternating widths and directions around the trunk.
+  const dx=t=>.015*t*sin(9*t+variant),dz=t=>.02*t*sin(6*t);
+  let prev;
+  if(stem)for(let i=0;i<=24;i++){
+    const t=i/25,R=r*(1-.82*t+(i===0?.34:0)),row=[],lip=[];
+    for(let j=0;j<12;j++){
+      const a=j*TAU/12;
+      row.push(vertex(dx(t)+R*sin(a),t,dz(t)+R*cos(a)));
+      if(white&&i){
+        const y=t-.016-.004*sin(i*3),w=r*(1-.82*y+(i===1?.18:0));
+        lip.push(vertex(dx(y)+w*sin(a),y,dz(y)+w*cos(a)))
+      }
+    }
+    if(i){
+      const start=floor(next()*12);
+      for(let j=0;j<12;j++){
+        const k=(j+1)%12,f=(j+12-start)%6;
+        const col=tint(bark,.85+.092*sin(j*.524)+.11*next());
+        if(white){
+          quad(prev[j],prev[k],lip[k],lip[j],col);
+          tri(lip[j],lip[k],row[j],f<2?color(0x41332c):col);
+          tri(row[j],lip[k],row[k],f===0?color(0x574438):col)
+        }else quad(prev[j],prev[k],row[k],row[j],col)
+      }
+    }
+    prev=row
+  }
+  if(stem){
+    // Ochre rims on the knots of the old forked tree.
+    if(kind==='lime')for(let j=0;j<12;j++){
+      const t=.093+.042*j,a=2.4*j+variant,R=r*(1-.82*t),w=R*(.31+.22*next());
+      let last;
+      for(let k=0;k<4;k++){
+        const row=[],radius=[1.21,.95,.62,0][k]*w;
+        for(let l=0;l<12;l++){
+          const b=l*TAU/12,A=a+sin(b)*radius/R,h=t+cos(b)*radius*1.25;
+          const q=r*(1-.82*h)+[.001,.005,.006,.003][k];
+          row.push(vertex(dx(h)+q*sin(A),h,dz(h)+q*cos(A)))
+        }
+        if(k)for(let l=0;l<12;l++){
+          const m=(l+1)%12;
+          quad(last[l],last[m],row[m],row[l],tint([0,0x714523,0xe4ac4d,0x472419][k],.9+.1*sin(l*.524)))
+        }
+        last=row
+      }
+    }
+    return
+  }
+  const pt=(t,a,L,y)=>[dx(t)+sin(a)*L,t+y,dz(t)+cos(a)*L];
+  if(pine){
+    // Curved whorls with upturned, combed sprays and dark terminal buds.
+    for(let i=0;i<5;i++){
+      const t=.394+i*.125;
+      for(let j=0;j<4;j++){
+        const a=i*1.07+j*PI/2+variant*.7,L=(.233-.031*i)*(.87+next()*.18);
+        let last=pt(t,a,0,0);
+        for(let l=1;l<=4;l++){
+          const u=l/4,end=pt(t,a,L*u,.105*u*u-.053*u);
+          tube(last,end,.009-.001*l,.008-.001*l,bark,5);last=end
+        }
+        for(const f of [-1,0,1]){
+          const A=a+f*1.23,X=sin(A),Z=cos(A),len=f?.068:.104;
+          const p=(u,v)=>[last[0]+X*.048*abs(f)*u+Z*v,last[1]+len*u,last[2]+Z*.048*abs(f)*u-X*v];
+          tube(last,p(1,0),.004,.002,0x173b29,4);
+          for(let l=1;l<7;l++)for(const sign of [-1,1]){
+            const u=l*.125,b=sign*(.036-.014*u);
+            const blade=(v,w)=>vertex(...p(v,w));
+            quad(blade(u,0),blade(u+.038,.65*b),blade(u+.235,b),blade(u+.123,.51*b),tint(0x22513c,.73+.36*next()))
+          }
+          const [x,y,z]=p(1,0);
+          ball(x,y,z,.007,.011,.007,0x241d19,4)
+        }
+      }
+    }
+    return
+  }
+  if(gold){
+    for(let j=0;j<7;j++){
+      const a=j*2.4,t=.465+j*.064,L=.143-j*.013;
+      const p=(u,v)=>vertex(...pt(t,a,L*u+v,.123*u-v));
+      tube(pt(t,a,0,0),pt(t,a,L,.123),.006,.002,bark,5);
+      for(let i=0;i<8;i++)for(const side of [-1,1]){
+        const u=.125*i,b=side*.067*sin((u+.11)*2.71);
+        const col=tint(i%2?0xf4c842:0xe9aa28,.9+.14*next());
+        quad(p(u,0),p(u+.19,b*.65),p(u+.44,b),p(u+.178,0),col);
+        tri(p(u,0),p(u+.39,b*.88),p(u+.044,0),color(0x995320))
+      }
+    }
+    return
+  }
+  for(let j=0;j<6;j++){
+    const t=.397+j*.075,a=j*2.4+variant,L=.297-.021*j;
+    let last=pt(t,a,0,0);
+    for(let i=1;i<=7;i++){
+      const u=i/7,end=pt(t,a,L*u,.31*u-(white?.295:.138)*u*u);
+      tube(last,end,r*(.66-.075*i),r*(.58-.075*i),bark,6);
+      if(white&&i%2===0)tube(last,end.map((v,k)=>mix(last[k],v,.27)),r*(.69-.075*i),r*(.66-.075*i),0x43332a,6);
+      last=end
+    }
+    if(j%2===0||j===5){
+      const [x,y,z]=pt(t,a+.54,L*.54,.194);
+      foliage(x,y,z,.169,.175,.162,kind,next)
+    }
+  }
+  foliage(0,.841,0,.181,.18,.17,kind,next)
+}
+// Two cuts at different heights, with a receding arch in the bark.
+function oldStump(){
+  const next=rand(161);
+  for(const [x,z,r,h] of [[-.21,.08,.276,.77],[.15,-.06,.34,1]]){
+    const n=47,bark=[0x402119,0x754028,0xa55c24,0x502415,0x68351b];
+    const stripe=Array.from({length:n},()=>floor(next()*5));
+    let last;
+    for(let i=0;i<=12;i++){
+      const u=i/12,row=[];
+      for(let j=0;j<n;j++){
+        const a=j*TAU/n+.021*sin(u*12+j),w=r*(1+.054*sin(7*a+u)+.34*(1-u)**5-.09*sin(PI*u)+.014*sin(j*8+u*5));
+        row.push(vertex(x+w*sin(a),h*u,z+w*cos(a)))
+      }
+      if(i)for(let j=0;j<n;j++){
+        const k=(j+1)%n,col=tint(bark[stripe[j]],.82+.37*next());
+        quad(last[j],last[k],row[k],row[j],col);
+        if(next()<.31)stripe[j]=floor(next()*5)
+      }
+      last=row
+    }
+    for(let i=1;i<=13;i++){
+      const ring=[];
+      for(let j=0;j<n;j++){
+        const a=j*TAU/n,w=r*(1-(i+(i%2===0?-.31:0))/13)*(1+.044*sin(6*a+i*.2)+.039*sin(3*a));
+        ring.push(vertex(x+w*sin(a),h,z+w*cos(a)))
+      }
+      for(let j=0;j<n;j++){
+        const k=(j+1)%n;
+        quad(last[j],last[k],ring[k],ring[j],tint(i%2?0xf8d79f:0xc78750,.96+.06*next()))
+      }
+      last=ring
+    }
+  }
+  for(let i=0;i<6;i++){
+    const a=TAU*i/6-.36;
+    let last=[.26*sin(a),.28,.26*cos(a)];
+    for(let j=1;j<=6;j++){
+      const t=j/6,b=a+.1*sin(6*t),d=.26+.55*t;
+      const end=[d*sin(b),.27*(1-t)**3+.027*sin(9*t)+.014,d*cos(b)];
+      tube(last,end,.155-.022*j,.135-.021*j,0x643a22,7);
+      last=end
+    }
+  }
+  ball(.175,.014,.327,.16,.286,.094,0x301914,14);
+  ball(.175,.014,.352,.15,.265,.09,0x190f0e,14)
+}
+function bushOpacity(o){
+  const x=o.x-you.x,z=o.z-you.z,d=x*sn+z*cs;
+  if(d<=-.47)return 1;
+  const gap=hypot(x*cs-z*sn,max(0,d-reach))-.54*o.h;
+  const height=.8+d*sp/cp-o.h;
+  return ease(max(-d/.47,(gap-.12)/.51,(height+.08)/.42))
+}
+function groveTree(o){
+  if(o.bush){
+    stamp(template('bank'+o.kind,()=>foliage(0,.45,0,.54,.52,.52,o.kind,rand(273))),o,o.a);
+    return
+  }
+  const r=o.crown||o.h;
+  const x=o.x-camX,z=o.z-camZ,along=-x*sn-z*cs,side=x*cs-z*sn;
+  if((along-r)*cp+(camY-o.h*1.18)*sp>=32||!visible(o,r,o.h*1.18)||behindTrunk(o,r,o.h*1.18))return;
+  if(o.kind==='stump'){
+    stamp(template('stump',oldStump),o,o.a);
+    return
+  }
+  const key=o.kind+o.variant;
+  if(firVisible(along,side,o.r*2.7,0,o.h))
+    stamp(template(key+'stem',()=>youngTree(o.kind,o.variant,true)),o,o.a);
+  if(firVisible(along,side,r,o.low,o.h*1.18))
+    stamp(template(key,()=>youngTree(o.kind,o.variant,false)),o,o.a)
+}
+
 function tree(o,mode=0){
+  if(o.kind){groveTree(o);return}
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
@@ -1137,6 +1426,10 @@ function drawStill(){
       if(alpha>0)veiled.push(o)
     }
   }
+  for(const o of scrub)if(o.flex||visible(o,o.h*.65,o.h*1.1)&&!behindTrunk(o,o.h*.65,o.h*1.1)){
+    const alpha=bushOpacity(o);
+    if(alpha>=1)groveTree(o);else if(alpha>0)veiled.push(o)
+  }
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
     const near=project(o.x,0,o.z)[2]*F>59;
@@ -1173,8 +1466,8 @@ function staticPass(){
   depth=spareZ;depth.set(z);
   for(let i=veiled.length-1;i>=0;i--){
     const o=veiled[i];
-    glazeBark=6+i;barkWeight=Math.round(256*barkOpacity(o));
-    tree(o,2)
+    glazeBark=6+i;barkWeight=Math.round(256*(o.bush?bushOpacity(o):barkOpacity(o)));
+    if(o.bush)groveTree(o);else tree(o,2)
   }
   glazeBark=0;depth=z;
   for(let i=0;i<mesh.length;i++)if(mesh[i]>=6)mesh[i]=3

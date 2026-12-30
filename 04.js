@@ -172,7 +172,7 @@ function canopyTilt(p,sn,cs,reach){
   let tilt=pitch;
   const slope=Math.tan(pitch),high=reach*slope;
   for(const o of trees){
-    if(!o.spruce)continue;
+    if(!o.ceiling)continue;
     if(high<=o.low-1.47)continue;
     const dx=o.x-p.x,dz=o.z-p.z,edge=o.crown+reach+3.5;
     if(dx*dx+dz*dz>edge*edge)continue;
@@ -464,6 +464,13 @@ function tri(a,b,d,col){
     const left=max(0,ceil(l)),right=min(W,ceil(r));
     if(left>=right)continue;
     const step=(j-q)/(r-l);q+=step*(left-l);
+    if(glazeBark){
+      for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step)if(q>depth[i]){
+        if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
+        pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark;depth[i]=q
+      }
+      continue
+    }
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step){
       if(q>depth[i]){pixels[i]=col;depth[i]=q;mesh[i]=edge}
     }
