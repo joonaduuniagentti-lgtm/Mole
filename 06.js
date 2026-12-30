@@ -978,9 +978,10 @@ function copses(){
       [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
     stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
   };
-  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h] of rows){
+  for(const [kind,rows] of Object.entries(sites))for(const [index,[x,z,h]] of rows.entries()){
     const r=h*({birch:.029,pine:.021,lime:.044,gold:.019,stump:.46})[kind];
     const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
+    if(kind==='birch')o.ink=32+index;
     if(kind!=='stump'){
       o.low=h*({pine:.358,birch:.36,gold:.45,lime:.34})[kind];
       o.crown=h*(kind==='gold'?.25:.36);
@@ -1012,7 +1013,7 @@ function copses(){
 // Ellipsoidal underpainting with tufts growing in the local tangent plane.
 // The silhouettes and brush marks turn with the tree, even at grazing angles.
 function foliage(x,y,z,w,h,d,kind,next){
-  const [base,dye]=({birch:[0x70ab83,0x235942],lime:[0xcbd568,0x61985a],
+  const [base,dye]=({lime:[0xcbd568,0x61985a],
     star:[0x355f43,0x102f28],berry:[0x517937,0xe68c37]})[kind];
   const phase=next()*TAU;
   const N=14,rows=9;
@@ -1031,7 +1032,7 @@ function foliage(x,y,z,w,h,d,kind,next){
     }
     last=ring
   }
-  const dot=kind==='berry'||kind==='birch',count=dot?213:kind==='star'?65:106;
+  const dot=kind==='berry',count=dot?213:kind==='star'?65:106;
   for(let i=0;i<count;i++){
     const a=phase+i*2.39996,u=sin(a),v=cos(a),s=2*(i+.5)/count-1,c=sqrt(1-s*s);
     const R=bulge(a,s);
@@ -1060,34 +1061,152 @@ function foliage(x,y,z,w,h,d,kind,next){
     }
   }
 }
+// Birch study, episode 006. Each stroke is a swept, tapered 3D curve.
+// The dark chips share ring vertices with the white bark, even at the forks.
+function birchWood(variant,stem){
+  const next=rand(839+variant*47);
+  const hand=variant?-1:1;
+  const axis=t=>[hand*(.022*t*t-.009*sin(7*t)+.06*max(0,t-.65)**2),t,.022*t*sin(8*t+variant)];
+  function sweep(path,radius,steps,chips,phase,n=8){
+    let previous,normal;
+    const unit=([x,y,z])=>{const d=hypot(x,y,z);return [x/d,y/d,z/d]};
+    const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u];
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,P=path(t),r=radius(t);
+      const a=path(max(0,t-.001)),b=path(min(1,t+.001));
+      const tangent=unit(b.map((v,k)=>v-a[k]));
+      const V=unit(cross(tangent,normal||[0,0,1]));
+      normal=cross(V,tangent);
+      const mark=i>0&&i<=chips,turn=phase+PI*i+.51*sin(i*1.72)+.19*cos(i*.77);
+      const row=[],lo=[],hi=[];
+      for(let j=0;j<n;j++){
+        const angle=j*TAU/n;
+        const p=P.map((v,k)=>v+r*(cos(angle)*normal[k]+sin(angle)*V[k]));
+        // A steep heel and a drawn-out point interrupt the pale bark.
+        const tilt=sin(angle-turn),dot=cos(angle-turn);
+        const width=mark?r*(.438+.07*sin(2.84*i))*max(0,dot+.245-.18*abs(tilt)+.18*tilt):0;
+        const point=f=>vertex(p[0]+tangent[0]*f,p[1]+tangent[1]*f,p[2]+tangent[2]*f);
+        lo[j]=point(-width);
+        hi[j]=width?point(.76*width):lo[j];
+        row[j]=tint(0xfffbe6,.958+.04*cos(angle+.7)+.022*next()-.14*max(0,1-P[1]*9))
+      }
+      if(i)for(let j=0;j<n;j++){
+        const k=(j+1)%n;
+        quad(previous[j],previous[k],lo[k],lo[j],row[j]);
+        if(lo[j]!==hi[j]||lo[k]!==hi[k])
+          quad(lo[j],lo[k],hi[k],hi[j],tint(0x44332e,.78+.27*next()))
+      }
+      previous=hi
+    }
+  }
+  function bow(base,angle,span,rise,bend,fall,r,marks,twist=0,split=false){
+    // Cubic control points in the radial plane. The tips turn down gently.
+    const path=t=>{
+      const s=1-t,d=span*(3*s*s*t*(split?.49:.08)+3*s*t*t*(split?.67:.81)+t*t*t);
+      const y=3*s*s*t*rise+3*s*t*t*bend+t*t*t*fall;
+      const a=angle+twist*t;
+      return [base[0]+d*sin(a),base[1]+y,base[2]+d*cos(a)]
+    };
+    if(split===stem)sweep(path,t=>r*(1-.78*t),14,marks,split?PI*.49:PI*.33);
+    return path
+  }
+  const twin=bow(axis(.151),hand*1.42,.087,.131,.253,.349,.021,13,.12,true);
+  if(stem){
+    sweep(axis,t=>.025*(1-.38*t-.49*t**5)+.009*max(0,1-23*t),27,23,PI/2,16);
+    return
+  }
+  bow(twin(.68),hand*1.48,.142,.118,.115,.029,.012,8,.2);
+  bow(twin(.94),hand*.86,.168,.099,.117,.061,.01,4,-.13);
+  const fork=bow(axis(.395),-hand*1.7,.259,.175,.164,.047,.017,9,-.17);
+  bow(fork(.32),-hand*.88,.202,.085,.098,.055,.0115,5,.185);
+  bow(axis(.404),-hand*2.67,.224,.117,.119,.034,.012,7,-.05);
+  const high=bow(axis(.487),hand*1.58,.257,.278,.27,.11,.0205,11,.16);
+  bow(high(.18),hand*2.05,.177,.084,.085,-.004,.01,5,.19);
+  bow(axis(.628),-hand*2.29,.223,.155,.16,.092,.014,6,.22);
+  bow(axis(.527),-hand*.245,.219,.106,.145,.045,.011,5,-.4);
+  bow(axis(.733),hand*.89,.21,.019,.063,.131,.012,3,.45);
+  bow(axis(.804),-hand*.51,.17,.041,.117,.164,.01,2,-.43);
+  bow(axis(.817),hand*2.77,.194,.079,.12,.171,.009,1,-.18)
+}
+// Paint an unbroken cloud with overlapping dabs. The points are distributed
+// over a scalloped surface in object space, so the grain travels with the tree.
+function birchLeaves(variant){
+  const next=rand(741+variant),noise=wash(32,348+variant);
+  const count=1810,points=[],fringe=rand(384+variant);
+  for(let i=0;i<count;i++){
+    const a=2.39996323*i+.019*(next()-.5),s=2*(i+.5)/count-1;
+    const c=sqrt(1-s*s),x=c*sin(a),z=c*cos(a);
+    const relief=.063*sin(11*s+3*x+.7)*c+.05*cos(12*x-5*z+2*s)+.046*sin(10*z+6*s);
+    const r=min(.32/c,.291*(1+relief+.027*s+.103*cos(9*s+3*z)+.045*cos(15*s-4*x)));
+    const h=max(.397,.72+.335*s+.046*x+.038*z+.053*c*sin(8*x+7*z)+.011*next());
+    const light=clip(.39-.47*s+.11*x+.52*noise(4*x+z,3*s-z)+.18*next());
+    const dye=variant?0x4a9068:0x167568;
+    const base=blend(color(dye),color(variant?0xadd281:0x8dd294),light);
+    const ink=blend(color(0x05302d),color(0x265d40),light);
+    points.push({x:x*r,y:h,z:z*r,base,ink,size:.092+.04*next(),w:.0185+.0045*next(),tip:false});
+    // A broken fringe of smaller brush tips beyond the main wash.
+    if(fringe()<.62){
+      const offset=.019+.009*fringe();
+      points.push({x:x*(r+offset),y:h+s*offset,z:z*(r+offset),
+        base:blend(base,ink,.13),ink,size:.56,w:.004+.0035*fringe(),tip:true})
+    }
+  }
+  return points
+}
+function birch(o,along,side){
+  const key='birch'+o.variant,id=o.ink,h=o.h,angle=o.a+2.38;
+  if(firVisible(along,side,h*.106,-.005*h,h*1.01))
+    stamp(template(key+'stem',()=>birchWood(o.variant,true)),o,angle,id);
+  if(!firVisible(along,side,o.crown,o.low,h*1.18))return;
+  const limbs=template(key,()=>birchWood(o.variant,false));
+  stamp(limbs,o,angle,id);
+  const C=cos(angle-viewYaw)*h,S=sin(angle-viewYaw)*h;
+  // As in the painted cels, reserve the white branches against their own
+  // canopy. All other scenery, characters and trees use normal depth.
+  if(!limbs.leaves)limbs.leaves=birchLeaves(o.variant);
+  for(const p of limbs.leaves){
+    const d=along+p.x*S-p.z*C,v=p.y*h-camY,w=d*cp-v*sp;
+    if(w<.125)continue;
+    const q=1/w,k=F*q,r=p.w*h*k;
+    const u=W*.5+(side+p.x*C+p.z*S)*k,y=cy-(d*sp+v*cp)*k;
+    if(u+r<0||y+r<0||u-r>=W||y-r>=H)continue;
+    const inv=1/(r*r),bias=6.6*p.w*h;
+    // A convex dab keeps its pigment near the centre. Set fringe flecks
+    // behind the wash so that only their exposed rims survive.
+    const feather=.072+.35/r,surface=p.tip?w+.107*h:w;
+    for(let j=max(0,ceil(y-r)),end=min(H,ceil(y+r));j<end;j++){
+      const dy=j-y,span=sqrt(max(0,r*r-dy*dy));
+      for(let l=max(0,ceil(u-span)),b=min(W,ceil(u+span)),i=j*W+l;l<b;l++,i++){
+        const dx=l-u,f=(dx*dx+dy*dy)*inv,z=1/(surface+bias*f);
+        if(z<=depth[i]||mesh[i]===id||(glazeBark&&mesh[i]===glazeBark))continue;
+        const stain=clip(.5+(p.size-f)/feather);
+        const col=lerp8(p.base,p.ink,(stain*224+32*(1-f))|0);
+        if(glazeBark){
+          pixels[i]=lerp8(pixels[i],col,barkWeight);mesh[i]=glazeBark
+        }else{pixels[i]=col;mesh[i]=2}
+        depth[i]=z
+      }
+    }
+  }
+}
 function youngTree(kind,variant,stem){
-  const next=rand(361+variant*797),white=kind==='birch',pine=kind==='pine',gold=kind==='gold';
-  const bark=white?0xfff6d8:pine?0x443425:gold?0x703e1d:0xac6f32;
-  const r=white?.027:pine?.02:gold?.018:.043;
-  // A continuous tapered bole. Birch markings are tapered chips on the
-  // surface, with alternating widths and directions around the trunk.
+  const next=rand(361+variant*797),pine=kind==='pine',gold=kind==='gold';
+  const bark=pine?0x443425:gold?0x703e1d:0xac6f32;
+  const r=pine?.02:gold?.018:.043;
   const dx=t=>.015*t*sin(9*t+variant),dz=t=>.02*t*sin(6*t);
   let prev;
   if(stem)for(let i=0;i<=24;i++){
-    const t=i/25,R=r*(1-.82*t+(i===0?.34:0)),row=[],lip=[];
+    const t=i/25,R=r*(1-.82*t+(i===0?.34:0)),row=[];
     for(let j=0;j<12;j++){
       const a=j*TAU/12;
       row.push(vertex(dx(t)+R*sin(a),t,dz(t)+R*cos(a)));
-      if(white&&i){
-        const y=t-.016-.004*sin(i*3),w=r*(1-.82*y+(i===1?.18:0));
-        lip.push(vertex(dx(y)+w*sin(a),y,dz(y)+w*cos(a)))
-      }
     }
     if(i){
-      const start=floor(next()*12);
+      next(); // Keep the original bark and knot sequence.
       for(let j=0;j<12;j++){
-        const k=(j+1)%12,f=(j+12-start)%6;
+        const k=(j+1)%12;
         const col=tint(bark,.85+.092*sin(j*.524)+.11*next());
-        if(white){
-          quad(prev[j],prev[k],lip[k],lip[j],col);
-          tri(lip[j],lip[k],row[j],f<2?color(0x41332c):col);
-          tri(row[j],lip[k],row[k],f===0?color(0x574438):col)
-        }else quad(prev[j],prev[k],row[k],row[j],col)
+        quad(prev[j],prev[k],row[k],row[j],col)
       }
     }
     prev=row
@@ -1159,9 +1278,8 @@ function youngTree(kind,variant,stem){
     const t=.397+j*.075,a=j*2.4+variant,L=.297-.021*j;
     let last=pt(t,a,0,0);
     for(let i=1;i<=7;i++){
-      const u=i/7,end=pt(t,a,L*u,.31*u-(white?.295:.138)*u*u);
+      const u=i/7,end=pt(t,a,L*u,.31*u-.138*u*u);
       tube(last,end,r*(.66-.075*i),r*(.58-.075*i),bark,6);
-      if(white&&i%2===0)tube(last,end.map((v,k)=>mix(last[k],v,.27)),r*(.69-.075*i),r*(.66-.075*i),0x43332a,6);
       last=end
     }
     if(j%2===0||j===5){
@@ -1232,6 +1350,7 @@ function groveTree(o){
   const r=o.crown||o.h;
   const x=o.x-camX,z=o.z-camZ,along=-x*sn-z*cs,side=x*cs-z*sn;
   if((along-r)*cp+(camY-o.h*1.18)*sp>=32||!visible(o,r,o.h*1.18)||behindTrunk(o,r,o.h*1.18))return;
+  if(o.kind==='birch'){birch(o,along,side);return}
   if(o.kind==='stump'){
     stamp(template('stump',oldStump),o,o.a);
     return
