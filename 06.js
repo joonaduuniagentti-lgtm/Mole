@@ -968,6 +968,7 @@ function fir(o,d,side,mode){
 const scrub=[];
 function copses(){
   prepareMaple();
+  prepareBushes();
   const next=rand(6143);
   const sites={
     birch:[[2,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
@@ -1011,56 +1012,103 @@ function copses(){
     bank(t.x+1.49*sin(a),t.z+1.49*cos(a),.92+next()*.72,['lime','star','berry'][floor(next()*3)],-a)
   }
 }
-// Ellipsoidal underpainting with tufts growing in the local tangent plane.
-// The silhouettes and brush marks turn with the tree, even at grazing angles.
-function foliage(x,y,z,w,h,d,kind,next){
-  const [base,dye]=({lime:[0xcbd568,0x61985a],
-    star:[0x355f43,0x102f28],berry:[0x517937,0xe68c37]})[kind];
-  const phase=next()*TAU;
-  const N=14,rows=9;
-  const bulge=(a,s)=>1+(.064*sin(a*3+phase+2*s)+.038*sin(5*a+phase-4*s))*(1-s*s);
-  const tilt=.16*sin(phase);
-  let last;
-  for(let j=0;j<=rows;j++){
-    const b=PI*(j/rows-.5),s=sin(b),c=cos(b),ring=[];
-    for(let i=0;i<N;i++){
-      const a=i*TAU/N+.15*(j%2),r=c*(bulge(a,s)-.025);
-      ring.push(vertex(x+w*(r*sin(a)+s*tilt),y+h*s,z+d*r*cos(a)))
+// Three brush patterns from the clearing. Each occupies a horizontal
+// strip of one shared wash, with padding above and below the poles.
+const bushBand={lime:0,star:1,berry:2};
+let bushPaint;
+function prepareBushes(){
+  const next=rand(8472),cloud=wash(16,719),grain=wash(64,184);
+  bushPaint=new Uint32Array(512*512);
+  for(const [kind,band] of Object.entries(bushBand)){
+    const offset=band*170+5;
+    const [base,light,ink]=[[0x779443,0xe7e961,0x77bb56],[0x163f2f,0x649653,0x13341f],
+      [0x34582b,0x8f9e48,0xc45c28]][band].map(color);
+    for(let y=-3;y<=163;y++)for(let x=0;x<512;x++){
+      const glow=.58+.34*cos(y*PI/160)+.36*cloud(x/32,y/32)+.21*grain(x/8,y/8)+.11*(next()-.5);
+      bushPaint[(offset+y)*512+x]=blend(base,light,clip(glow))
     }
-    if(j)for(let i=0;i<N;i++){
-      const k=(i+1)%N;
-      quad(last[i],last[k],ring[k],ring[i],tint(base,.88+.13*s+.054*sin(i*TAU/N)+next()*.095))
-    }
-    last=ring
-  }
-  const dot=kind==='berry',count=dot?213:kind==='star'?65:106;
-  for(let i=0;i<count;i++){
-    const a=phase+i*2.39996,u=sin(a),v=cos(a),s=2*(i+.5)/count-1,c=sqrt(1-s*s);
-    const R=bulge(a,s);
-    function point(l,t,n){
-      const lat=s*n+c*t,rad=c*(n+R-1)-s*t;
-      return vertex(x+w*(rad*u+v*l+tilt*lat),y+h*lat,z+d*(rad*v-u*l))
-    }
-    const k=.82+.17*s+.24*next(),col=tint(kind==='berry'&&i%3===0?0xc3ca56:dye,k);
-    if(dot){
-      const size=.035+next()*.04;
-      const p=point(-size,0,1.008),q=point(size,0,1.008);
-      for(const sign of [-1,1]){
-        const b=sign*size*.975;
-        quad(p,point(-size*.51,b,1.008),point(size*.51,b,1.008),q,col)
+    bushMarks(band,(x,y,step)=>{
+      const tone=blend(ink,base,.04+.29*next());
+      if(kind==='berry'){
+        // Short ochre dabs in small groups with gaps in between.
+        if(next()<.24)return;
+        for(let k=0;k<3;k++){
+          const l=x+(next()-.5)*step*.87,t=y+(next()-.5)*5;
+          const col=next()<.18?color(0xc3bd55):blend(tone,color(0xdb7129),next()*.6);
+          leafStroke(bushPaint,l-2,t+1,3+next()*3,-1-next()*2,1.05+next()*1.06,2,col)
+        }
+      }else if(kind==='star'){
+        const turn=next()*.38;
+        for(let j=0;j<8;j++){
+          const a=j*TAU/8+turn,r=.575+.07*next();
+          leafStroke(bushPaint,x,y,step*r*sin(a),12.85*r*cos(a),1.14+.27*next(),1.7,tone)
+        }
+      }else{
+        for(let j=-1;j<=1;j++){
+          leafStroke(bushPaint,x,y+4,.41*j*step,-11+3.4*abs(j),1.75+.28*next(),-2*j,tone)
+        }
       }
-    }else{
-      const star=kind==='star',n=star?7:3,turn=star?next()*PI:(next()-.5)*.49;
-      const root=point(0,-.08,1.002);
-      for(let j=0;j<n;j++){
-        const angle=turn+(star?j*TAU/n:(j-1)*.86),l=sin(angle),t=cos(angle);
-        const size=(star?.26:.205)*(.8+.41*next()),b=size*(star?.17:.225);
-        const tip=point(l*size,t*size-.08,1.081);
-        const mid=f=>point(l*size*.48+f*t*b,t*size*.48-f*l*b-.08,1.065);
-        quad(root,mid(1),tip,mid(-1),col)
-      }
+    })
+  }
+}
+function bushMarks(band,visit){
+  const next=rand(894+band),offset=band*170+5;
+  const rows=band===2?30:band===1?13:12;
+  for(let row=0;row<rows;row++){
+    const level=(row+.5)/rows;
+    const n=max(4,Math.round((band===2?56:band===1?23:21)*sin(level*PI)));
+    const step=512/n;
+    for(let i=0;i<n;i++){
+      const x=step*(i+.5*(row%2)+(.5-next())*(band===2?.95:.18));
+      const y=offset+level*160+(.5-next())*(band===2?6:2);
+      visit(x,y,step,row,i)
     }
   }
+}
+function bushShape(kind){
+  const key='bank'+kind;
+  if(templates.has(key))return templates.get(key);
+  const uv=[],band=bushBand[kind],next=rand(145+band);
+  const shape=template(key,()=>{
+    const N=20,M=9;
+    // A broad foot under the grass, gently scalloped shoulders above.
+    function point(a,b,lift=0){
+      const s=sin(b),c=cos(b),u=sin(a),v=cos(a);
+      const wave=.065*sin(3*a+band+2*s)+.038*sin(6*a-5*s+band);
+      const r=c*(.531-.085*s+wave*c*.47+lift);
+      return vertex(r*u+.027*s,.289+(.628+lift)*s+.031*c*u+.23*c*wave,r*v*.98)
+    }
+    let prev;
+    for(let j=0;j<=M;j++){
+      const b=mix(-.57,PI*.5,j/M),ring=[];
+      for(let i=0;i<=N;i++){
+        const a=i%N*TAU/N;
+        ring.push(point(a,b));
+        uv.push(512*i/N,5+170*band+160*(.5-b/PI));
+        if(i&&j){
+          const shade=.91+.094*sin(b)+.03*sin(a)*cos(b)+.023*next();
+          quad(prev[i-1],prev[i],ring[i],ring[i-1],Math.round(shade*256))
+        }
+      }
+      prev=ring
+    }
+    // Put the short raised tips over the actual marks. Keep the roots
+    // inside the dome so they stay attached as the bush bends.
+    bushMarks(band,(x,y,step,row,i)=>{
+      if(row===0||row>(band===2?17:7)||i%(band===2?5:2))return;
+      const at=(u,v,n)=>point(u*TAU/512,PI*(.5-(v-5-170*band)/160),n);
+      const col=band===2?color(0x7d902f):sampleGround(bushPaint,x,y,511,9);
+      const root=at(x,y+(band===0?4:0),-.039);
+      for(let j=-1;j<=1;j++){
+        const dx=.38*j*step,dy=band===2?-4:band===1?-7:-11;
+        const tipY=y+dy+(band===0?4:0)+abs(j)*(band===0?3.4:2);
+        const mid=sign=>at(x+dx*.5+sign*1.52,(tipY+y)*.5+sign*j,0);
+        quad(root,mid(-1),at(x+dx,tipY,band===1?.051:.038),mid(1),col)
+      }
+    })
+  });
+  shape.paint=bushPaint;shape.uv=new Float32Array(uv);
+  return shape
 }
 // Birch study, episode 006. Each stroke is a swept, tapered 3D curve.
 // The dark chips share ring vertices with the white bark, even at the forks.
@@ -1290,8 +1338,42 @@ function mapleWood(variant,stem,uv){
   arm(axis(.356),-hand*2.84,.022,.166,.275,.047,.29);
   arm(axis(.393),hand*.16,.018,.144,.226,.038,.15)
 }
-// The design wraps once around the tree. Each brush stroke tapers at both
-// ends and curves away from the others in the same fan.
+// Sweep one pointed brush mark on the wraparound surface. Its centre
+// line bows out slightly and its two ends taper into the underpainting.
+function leafStroke(surface,x,y,dx,dy,width,curl,col){
+  const len=hypot(dx,dy),u=dx/len,v=dy/len;
+  const pad=width+abs(curl)*.25+1;
+  const x0=floor(x+min(0,dx)-pad),x1=x+max(0,dx)+pad;
+  const y0=max(0,floor(y+min(0,dy)-pad)),y1=min(512,y+max(0,dy)+pad);
+  for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
+    const a=i-x,b=j-y,t=(a*u+b*v)/len;
+    if(t<0||t>=1)continue;
+    const f=t*(1-t),d=abs(b*u-a*v-curl*f);
+    const alpha=clip(.5+(width*4*f*(1.17-.37*t)-d)*.65);
+    const k=j*512+(i&511);
+    if(alpha>0)surface[k]=blend(surface[k],col,alpha*.94)
+  }
+}
+// A single staggered layout for the paint and the relief. The central
+// blade is vertical and the other four blades come in mirrored pairs.
+function mapleFans(variant,visit){
+  const next=rand(670+variant);
+  const counts=[6,10,16,20,24,24,24,24,24,24,20,16,10,6];
+  const step=512/counts.length;
+  for(let row=0;row<counts.length;row++){
+    const n=counts[row],spacing=512/n,up=row<10?-1:1;
+    for(let i=0;i<n;i++){
+      const x=spacing*(i+.5*(row%2)+.052*(next()-.5));
+      const y=step*(row+.5-.34*up+.045*(next()-.5));
+      const size=.96+.07*next(),light=.69+.20*next()-.28*y/512;
+      const col=blend(color(0x39864a),color(variant===1?0x9aba5d:0x8cce76),light);
+      visit(x,y,spacing*size,up*step*size,col,row,i)
+    }
+  }
+}
+function mapleBlades(w,h,visit){
+  for(let j=-2;j<=2;j++)visit(j,w*j*.245,h*(.85-.119*j*j))
+}
 function mapleWash(variant){
   const next=rand(670+variant),cloud=wash(8,34),fleck=wash(64,154);
   const surface=new Uint32Array(512*512);
@@ -1300,32 +1382,11 @@ function mapleWash(variant){
     const tone=.61+.34*cos(PI*y/512)+.41*cloud(x/64,y/64)+.19*fleck(x/8,y/8)+.072*(next()-.5);
     surface[y*512+x]=blend(dark,light,clip(tone))
   }
-  for(let row=0;row<14;row++){
-    const y0=(row+.5)*512/14,count=max(4,Math.round(25*sin(y0*PI/512)));
-    const step=512/count;
-    for(let i=0;i<count;i++){
-      const x0=step*(i+.48*(row%2)+.32*(next()-.5));
-      const y=y0+14*(next()-.5),scale=.83+.24*next();
-      const direction=(next()-.5)*1.12+(row>=10||next()<.12?PI:0);
-      const dye=blend(color(0x39864a),color(variant===1?0x9aba5d:0x8cce76),clip(.55+.35*next()-.32*y/512));
-      for(let j=-2;j<=2;j++){
-        const a=direction+.65*j+.14*(next()-.5),sn=sin(a),cs=cos(a);
-        const length=scale*(.86-.124*abs(j))*(.9+.2*next()),width=.056+.031*next(),curl=.21*(next()-.5);
-        const x1=x0+step*sn*length,y1=y-36*cs*length;
-        const left=floor(min(x0,x1)-step*.16),right=max(x0,x1)+step*.16;
-        const top=max(0,floor(min(y,y1)-6)),bottom=min(512,max(y,y1)+6);
-        for(let v=top;v<bottom;v++)for(let u=left;u<=right;u++){
-          const dx=(u-x0)/step,dy=(y-v)/36,t=(dx*sn+dy*cs)/length;
-          if(t<0||t>1)continue;
-          const d=abs(dx*cs-dy*sn-curl*t*(1-t));
-          const f=width*(4*t*(1-t))**.72-d+.019*fleck(u/8,v/8);
-          if(f<=-.026)continue;
-          const k=(u&511)+v*512;
-          surface[k]=blend(surface[k],dye,clip(.49+f*19)*(.79+.19*next()))
-        }
-      }
-    }
-  }
+  mapleFans(variant,(x,y,w,h,col)=>{
+    mapleBlades(w,h,(j,dx,dy)=>{
+      leafStroke(surface,x,y,dx,dy,min(2.4,w*.071),j*h*.052,col)
+    })
+  });
   return surface
 }
 // Store texture coordinates on the shared template, once per variant.
@@ -1376,21 +1437,21 @@ function mapleCrown(variant,uv){
     }
     last=row
   }
-  // The perimeter is made of short leaf fans rooted below the paint.
-  for(let i=0;i<154;i++){
-    const a=2.399963*i+.072*(next()-.5),s=2*(i+.5)/154-1,c=sqrt(1-s*s),u=sin(a),v=cos(a);
-    const turn=(next()-.5)*1.54+(s<-.18?PI:0);
-    const size=.102+.065*next(),light=clip(.47+.22*s+.23*next());
-    const col=blend(color(0x498643),color(variant===1?0x9aba5d:0x8cce76),light);
-    const leaf=(l,t,n)=>point((c-s*t)*u+v*l,s+c*t,(c-s*t)*v-u*l,n);
-    const root=leaf(0,0,-.006);
-    for(let j=-2;j<=2;j++){
-      const b=turn+j*.61+.18*(next()-.5),x=sin(b),y=cos(b);
-      const h=size*(1-.12*abs(j))*(.84+.32*next()),w=.173*h;
-      const at=(d,k,n)=>leaf(h*x*d+w*y*k,h*y*d-w*x*k,n);
-      quad(root,at(.49,1,.008),at(1,.17,.021),at(.57,-.94,.011),col)
-    }
-  }
+  // Follow the painted blades across the curved skin, including the seam.
+  mapleFans(variant===1?1:0,(x,y,w,h,col,row,i)=>{
+    if(row>1&&row<12&&i%3)return;
+    const at=(p,q,n)=>{
+      const a=p*TAU/512,b=PI*(.5-(q-1)/510);
+      return point(cos(b)*sin(a),sin(b),cos(b)*cos(a),n)
+    };
+    const root=at(x,y,-.009);
+    mapleBlades(w,h,(j,du,dv)=>{
+      const l=x+du,t=y+dv;
+      const u=mix(x,l,.53),v=mix(y,t,.53);
+      const dx=w*(.063-.012*abs(j)),dy=-j*h*.029;
+      quad(root,at(u+dx,v+dy,-.003),at(l,t,.011),at(u-dx,v-dy,-.003),col)
+    })
+  })
 }
 function youngTree(kind,variant,stem){
   const next=rand(361+variant*797),pine=kind==='pine',gold=kind==='gold';
@@ -1513,7 +1574,7 @@ function bushOpacity(o){
 }
 function groveTree(o){
   if(o.bush){
-    stamp(template('bank'+o.kind,()=>foliage(0,.45,0,.54,.52,.52,o.kind,rand(273))),o,o.a);
+    stamp(bushShape(o.kind),o,o.a);
     return
   }
   const r=o.crown||o.h;
