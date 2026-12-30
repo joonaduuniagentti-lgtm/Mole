@@ -967,22 +967,24 @@ function fir(o,d,side,mode){
 // generating the meadow so the old seed streams and flower beds stay put.
 const scrub=[];
 function copses(){
+  prepareMaple();
   const next=rand(6143);
   const sites={
     birch:[[2,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
       [-11.25,8.5,7.3],[14.75,9.75,9.6],[19,10.25,8.2],[2.5,24.75,10]],
     pine:[[-1.96,-9.3,6.82],[-7.5,14.75,8.6],[-10.75,14.75,6.6],[17.75,-.25,7.5],
       [16.75,-7.25,7.1],[11,-15.75,6.7],[22,11.75,9],[-1.75,24.75,8.4]],
-    lime:[[-14.75,-5,9.4],[-7.75,23.75,8],[24,-6.75,7.8],[12.86,6.81,7.2],[-23.5,-8.5,7.7]],
+    maple:[[-14.75,-5,9.4,0],[-7.75,23.75,8,2],[24,-6.75,7.8,1],[12.86,6.81,7.2,0],[-23.5,-8.5,7.7,1]],
     gold:[[6.5,2.75,5.6],[-4.25,14.25,5.9],[-12,-6.75,5.8],[8.25,14.75,6.3],
       [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
     stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
   };
-  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h] of rows){
-    const r=h*({birch:.029,pine:.021,lime:.044,gold:.019,stump:.46})[kind];
+  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h,form] of rows){
+    const r=h*({birch:.029,pine:.021,maple:.044,gold:.019,stump:.46})[kind];
     const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
+    if(form!==undefined)o.variant=form;
     if(kind!=='stump'){
-      o.low=h*({pine:.358,birch:.36,gold:.45,lime:.34})[kind];
+      o.low=h*({pine:.358,birch:.36,gold:.45,maple:.34})[kind];
       o.crown=h*(kind==='gold'?.25:.36);
       o.ceiling=[{x,z,r:o.crown,h:o.low-1.47}]
     }
@@ -1201,10 +1203,199 @@ function birch(o,along,side){
     }
   }
 }
+// The ochre tree at the clearing (episode 006). Ring scars sit on the
+// bulges of the trunk, and each fork bends back into the crown.
+function mapleWood(variant,stem,uv){
+  const next=rand(3451+variant),hand=variant===1?-1:1;
+  const axis=y=>[variant===2?.014*sin(y*17)+.029*y:hand*(.019*sin(y*12)-.007*sin(y*22)-.038*y),y,.015*sin(15*y+variant)*sin(6*y)];
+  if(stem){
+    const knots=[[.084,.82,.015],[.123,3.54,.013],[.153,-.43,.015],[.184,1.98,.012],[.237,2.38,.009],[.199,-2.16,.009],
+      [.219,.32,.013],[.274,-.32,.009],[.265,4.41,.016],[.296,2.77,.013],[.319,-.75,.012],
+      [.341,.52,.011],[.288,1.03,.009],[.39,3.25,.012],[.404,-1.47,.009],[.428,1.8,.008]].map(([h,a,w])=>[h,a+variant*1.41,w]);
+    const surface=(a,y,push=0)=>{
+      const [x,,z]=axis(y),foot=max(0,1-y/.122);
+      let r=.044-.028*y+(.018+.01*cos(6*a+8*y))*foot**4+
+        .0022*sin(3*a+28*y)+.0017*cos(5*a-17*y);
+      for(const [h,b,w] of knots)if(abs(h-y)<w*2.7){
+        const d=(y-h)/(2.7*w),f=1-2*(1-cos(a-b))*1.6-d*d;
+        if(f>0)r+=.009*f*f
+      }
+      return vertex(x+(r+push)*sin(a),y,z+(r+push)*cos(a))
+    };
+    let last;
+    const N=26;
+    for(let i=0;i<=36;i++){
+      const y=-.005+i*.016,row=[];
+      for(let j=0;j<=N;j++){
+        const k=j%N,a=k*TAU/N+.055*sin(18*y+1.6*k)+.034*sin(36*y-k);
+        uv.push(512*j/N,490-y*1024);
+        row.push(surface(a,y))
+      }
+      if(i)for(let j=0;j<N;j++){
+        const k=j+1,shade=1.01+.075*sin(j*TAU/N+.7)+.025*next()-.24*max(0,1-y*11)-.19*ease((y-.314)/.175);
+        quad(last[j],last[k],row[k],row[j],Math.round(shade*256))
+      }
+      last=row
+    }
+    for(const [y,a,w] of knots){
+      let rim;
+      const n=12;
+      for(const [scale,push,ink] of [[1.31,-.001,0],[1,.003,0xa9702b],[.68,.005,0xf3c562],[.51,.0053,0x794019],[0,.003,0x46200f]]){
+        const row=[];
+        for(let j=0;j<n;j++){
+          const b=j*TAU/n,f=scale*w*(1+.095*sin(3*b+a)+.051*cos(5*b-2*a));
+          row.push(surface(a+sin(b)*f/(.053-.036*y),y+cos(b)*f*1.22,push))
+        }
+        if(rim)for(let j=0;j<n;j++){
+          const k=(j+1)%n;
+          quad(rim[j],rim[k],row[k],row[j],tint(ink,.94-.15*cos(TAU*j/n)+.085*next()))
+        }
+        rim=row
+      }
+    }
+    return
+  }
+  function arm(origin,bearing,width,reach,rise,bend,tilt){
+    const at=t=>{
+      const a=bearing+tilt*t+.06*sin(7*t),d=reach*(1-(1-t)**1.56);
+      return [origin[0]+sin(a)*d,origin[1]+rise*t-bend*sin(PI*t),origin[2]+cos(a)*d]
+    };
+    let last;
+    // Shared rings keep the elbows watertight even on the outside of a bend.
+    for(let i=0;i<=13;i++){
+      const t=i/13,p=at(t),r=width*(1-.79*t+.061*sin(13*t));
+      const q=at(max(0,t-.005)),v=at(min(1,t+.005));
+      const x=v[0]-q[0],y=v[1]-q[1],z=v[2]-q[2],d=hypot(x,y,z);
+      const u=cos(bearing),w=-sin(bearing),l=(x*u+z*w)/d;
+      const k=sqrt(1-l*l),A=(u-l*x/d)/k,B=-l*y/d/k,C=(w-l*z/d)/k;
+      const row=[];
+      for(let j=0;j<=9;j++){
+        uv.push(512*j/9,320-830*t*rise+100*bearing);
+        const a=(j%9)*TAU/9,f=cos(a)*r,g=sin(a)*r/d;
+        row.push(vertex(p[0]+A*f+(y*C-z*B)*g,p[1]+B*f+(z*A-x*C)*g,p[2]+C*f+(x*B-y*A)*g))
+      }
+      if(i)for(let j=0;j<9;j++){
+        const m=j+1;
+        const scar=(i===5||i===9)&&((j+i)%4===0);
+        quad(last[j],last[m],row[m],row[j],Math.round(256*(scar?.72:.98+.081*sin(j*.7)+.075*next())))
+      }
+      last=row
+    }
+    return at
+  }
+  const low=arm(axis(variant===2?.226:.255),-hand*1.32,.022,variant===1?.186:.21,.359,.088,-.14);
+  arm(low(.37),-hand*.41,.012,.097,.238,.042,.2);
+  const mid=arm(axis(variant===2?.296:.341),hand*1.22,.024,.18,.315,.064,.25);
+  arm(mid(.38),hand*2.49,.014,.108,.216,.03,.19);
+  arm(axis(.356),-hand*2.84,.022,.166,.275,.047,.29);
+  arm(axis(.393),hand*.16,.018,.144,.226,.038,.15)
+}
+// The design wraps once around the tree. Each brush stroke tapers at both
+// ends and curves away from the others in the same fan.
+function mapleWash(variant){
+  const next=rand(670+variant),cloud=wash(8,34),fleck=wash(64,154);
+  const surface=new Uint32Array(512*512);
+  const light=color(variant===1?0xffe569:0xffef86),dark=color(variant===1?0xaca84e:0xa8bc62);
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const tone=.61+.34*cos(PI*y/512)+.41*cloud(x/64,y/64)+.19*fleck(x/8,y/8)+.072*(next()-.5);
+    surface[y*512+x]=blend(dark,light,clip(tone))
+  }
+  for(let row=0;row<14;row++){
+    const y0=(row+.5)*512/14,count=max(4,Math.round(25*sin(y0*PI/512)));
+    const step=512/count;
+    for(let i=0;i<count;i++){
+      const x0=step*(i+.48*(row%2)+.32*(next()-.5));
+      const y=y0+14*(next()-.5),scale=.83+.24*next();
+      const direction=(next()-.5)*1.12+(row>=10||next()<.12?PI:0);
+      const dye=blend(color(0x39864a),color(variant===1?0x9aba5d:0x8cce76),clip(.55+.35*next()-.32*y/512));
+      for(let j=-2;j<=2;j++){
+        const a=direction+.65*j+.14*(next()-.5),sn=sin(a),cs=cos(a);
+        const length=scale*(.86-.124*abs(j))*(.9+.2*next()),width=.056+.031*next(),curl=.21*(next()-.5);
+        const x1=x0+step*sn*length,y1=y-36*cs*length;
+        const left=floor(min(x0,x1)-step*.16),right=max(x0,x1)+step*.16;
+        const top=max(0,floor(min(y,y1)-6)),bottom=min(512,max(y,y1)+6);
+        for(let v=top;v<bottom;v++)for(let u=left;u<=right;u++){
+          const dx=(u-x0)/step,dy=(y-v)/36,t=(dx*sn+dy*cs)/length;
+          if(t<0||t>1)continue;
+          const d=abs(dx*cs-dy*sn-curl*t*(1-t));
+          const f=width*(4*t*(1-t))**.72-d+.019*fleck(u/8,v/8);
+          if(f<=-.026)continue;
+          const k=(u&511)+v*512;
+          surface[k]=blend(surface[k],dye,clip(.49+f*19)*(.79+.19*next()))
+        }
+      }
+    }
+  }
+  return surface
+}
+// Store texture coordinates on the shared template, once per variant.
+const mapleDyes=[];
+let mapleBark;
+function prepareMaple(){
+  // Make both washes during loading, before the first turn of the camera.
+  mapleBark=woodWash(781,[0xa66a29,0xe6a848,0x844825,0xf6c15d,0xc18937,0xf9cf76,0x8c5825]);
+  mapleDyes[0]=mapleWash(0);
+  mapleDyes[1]=mapleWash(1)
+}
+function maplePainted(variant,part){
+  const key='maple'+variant+part;
+  if(templates.has(key))return templates.get(key);
+  const uv=[];
+  const shape=template(key,()=>part?mapleWood(variant,part==='stem',uv):mapleCrown(variant,uv));
+  shape.paint=part?mapleBark:mapleDyes[variant===1?1:0];
+  shape.uv=new Float32Array(uv);
+  return shape
+}
+function mapleCrown(variant,uv){
+  const next=rand(627+variant),hand=variant===1?-1:1;
+  function point(x,y,z,lift=0){
+    const c=1/hypot(x,y,z);
+    x*=c;y*=c;z*=c;
+    const wave=.061*sin(7*x+4*y+variant)*cos(6*z-2*y)+.042*sin(10*y-5*x+3*z)+.042*cos(9*z+6*x-3*y);
+    // Shift the shoulders and the low skirt independently from the trunk.
+    const r=.286*(1+wave-.068*y+.032*cos(6*y+3*z+3*x))+lift;
+    const skirt=max(0,-y)*max(0,.63+hand*x-.44*z);
+    const dx=r*x+hand*(.021*y-.006),dz=r*z*.965;
+    const bound=min(1,(.333+max(0,lift))/hypot(dx,dz));
+    const h=variant===2?.31:variant===1?.253:.276;
+    const dy=(h+lift)*y+.034*hand*x+.014*z+.132*wave;
+    return vertex(dx*bound,.721+dy-(variant===2?.019:.066)*skirt,dz*bound)
+  }
+  const N=36,M=20;
+  let last;
+  for(let j=0;j<=M;j++){
+    const b=PI*(j/M-.5),s=sin(b),c=cos(b),row=[];
+    for(let i=0;i<=N;i++){
+      const a=i%N*TAU/N;
+      row.push(point(c*sin(a),s,c*cos(a)));
+      uv.push(512*i/N,1+510*(1-j/M));
+      if(j&&i){
+        const shade=.91+.079*s+.033*sin(a)*c+.018*next();
+        quad(last[i-1],last[i],row[i],row[i-1],Math.round(shade*256))
+      }
+    }
+    last=row
+  }
+  // The perimeter is made of short leaf fans rooted below the paint.
+  for(let i=0;i<154;i++){
+    const a=2.399963*i+.072*(next()-.5),s=2*(i+.5)/154-1,c=sqrt(1-s*s),u=sin(a),v=cos(a);
+    const turn=(next()-.5)*1.54+(s<-.18?PI:0);
+    const size=.102+.065*next(),light=clip(.47+.22*s+.23*next());
+    const col=blend(color(0x498643),color(variant===1?0x9aba5d:0x8cce76),light);
+    const leaf=(l,t,n)=>point((c-s*t)*u+v*l,s+c*t,(c-s*t)*v-u*l,n);
+    const root=leaf(0,0,-.006);
+    for(let j=-2;j<=2;j++){
+      const b=turn+j*.61+.18*(next()-.5),x=sin(b),y=cos(b);
+      const h=size*(1-.12*abs(j))*(.84+.32*next()),w=.173*h;
+      const at=(d,k,n)=>leaf(h*x*d+w*y*k,h*y*d-w*x*k,n);
+      quad(root,at(.49,1,.008),at(1,.17,.021),at(.57,-.94,.011),col)
+    }
+  }
+}
 function youngTree(kind,variant,stem){
   const next=rand(361+variant*797),pine=kind==='pine',gold=kind==='gold';
-  const bark=pine?0x443425:gold?0x703e1d:0xac6f32;
-  const r=pine?.02:gold?.018:.043;
+  const bark=pine?0x443425:0x703e1d;
+  const r=pine?.02:.018;
   const dx=t=>.015*t*sin(9*t+variant),dz=t=>.02*t*sin(6*t);
   let prev;
   if(stem)for(let i=0;i<=24;i++){
@@ -1223,27 +1414,7 @@ function youngTree(kind,variant,stem){
     }
     prev=row
   }
-  if(stem){
-    // Ochre rims on the knots of the old forked tree.
-    if(kind==='lime')for(let j=0;j<12;j++){
-      const t=.093+.042*j,a=2.4*j+variant,R=r*(1-.82*t),w=R*(.31+.22*next());
-      let last;
-      for(let k=0;k<4;k++){
-        const row=[],radius=[1.21,.95,.62,0][k]*w;
-        for(let l=0;l<12;l++){
-          const b=l*TAU/12,A=a+sin(b)*radius/R,h=t+cos(b)*radius*1.25;
-          const q=r*(1-.82*h)+[.001,.005,.006,.003][k];
-          row.push(vertex(dx(h)+q*sin(A),h,dz(h)+q*cos(A)))
-        }
-        if(k)for(let l=0;l<12;l++){
-          const m=(l+1)%12;
-          quad(last[l],last[m],row[m],row[l],tint([0,0x714523,0xe4ac4d,0x472419][k],.9+.1*sin(l*.524)))
-        }
-        last=row
-      }
-    }
-    return
-  }
+  if(stem)return
   const pt=(t,a,L,y)=>[dx(t)+sin(a)*L,t+y,dz(t)+cos(a)*L];
   if(pine){
     // Curved whorls with upturned, combed sprays and dark terminal buds.
@@ -1286,20 +1457,6 @@ function youngTree(kind,variant,stem){
     }
     return
   }
-  for(let j=0;j<6;j++){
-    const t=.397+j*.075,a=j*2.4+variant,L=.297-.021*j;
-    let last=pt(t,a,0,0);
-    for(let i=1;i<=7;i++){
-      const u=i/7,end=pt(t,a,L*u,.31*u-.138*u*u);
-      tube(last,end,r*(.66-.075*i),r*(.58-.075*i),bark,6);
-      last=end
-    }
-    if(j%2===0||j===5){
-      const [x,y,z]=pt(t,a+.54,L*.54,.194);
-      foliage(x,y,z,.169,.175,.162,kind,next)
-    }
-  }
-  foliage(0,.841,0,.181,.18,.17,kind,next)
 }
 // Two cuts at different heights, with a receding arch in the bark.
 function oldStump(){
@@ -1363,6 +1520,15 @@ function groveTree(o){
   const x=o.x-camX,z=o.z-camZ,along=-x*sn-z*cs,side=x*cs-z*sn;
   if((along-r)*cp+(camY-o.h*1.18)*sp>=32||!visible(o,r,o.h*1.18)||behindTrunk(o,r,o.h*1.18))return;
   if(o.kind==='birch'){birch(o,along,side);return}
+  if(o.kind==='maple'){
+    if(firVisible(along,side,.11*o.h,-.006*o.h,.59*o.h))
+      stamp(maplePainted(o.variant,'stem'),o,o.a);
+    if(firVisible(along,side,.25*o.h,.20*o.h,.7*o.h))
+      stamp(maplePainted(o.variant,'fork'),o,o.a);
+    if(firVisible(along,side,r,o.low,o.h*1.18))
+      stamp(maplePainted(o.variant,''),o,o.a);
+    return
+  }
   if(o.kind==='stump'){
     stamp(template('stump',oldStump),o,o.a);
     return
@@ -1498,10 +1664,21 @@ function stamp(shape,o,a=0,ink=2,scale=o.h){
   }
   edge=ink;
   if(uv){
-    for(let i=0,k=0;i<uv.length;i+=2,k++){
-      const p=screen[k];
-      p[3]=uv[i]*p[2];p[4]=uv[i+1]*p[2]
+    const count=uv.length/2;
+    for(let i=0;i<count;i++){
+      const p=screen[i];
+      p[3]=uv[2*i]*p[2];p[4]=uv[2*i+1]*p[2]
     }
+  }
+  if(shape.paint){
+    // Rings and leaf tips follow the textured vertices in the same mesh.
+    const count=uv.length/2;
+    for(let i=0;i<faces.length;i+=4){
+      const a=faces[i],b=faces[i+1],d=faces[i+2],ink=faces[i+3];
+      if(a<count)woodFace(screen[a],screen[b],screen[d],ink/256,0,shape.paint);
+      else tri(screen[a],screen[b],screen[d],ink)
+    }
+  }else if(uv){
     for(let i=0,start=0;i<strips.length;i+=5){
       const end=strips[i];
       for(let side=1;side<=2;side++){
