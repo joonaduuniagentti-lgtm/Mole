@@ -9,11 +9,11 @@ function poolDist(x,z){
 }
 function populate(){
   const ring=[
-    [-8.85,-5.7,1.43,31],[8.55,4.35,1.31,33],[2.43,10.15,1.4,32],
-    [-9.2,3.8,1.17,30],[10.77,-7.7,1.51,33],[-6.3,10.4,1.12,26],
-    [-15,-1,1.3,25],[-14,-10,1.41,33],[-10.3,-16,1.14,31],
-    [13.7,-14,1.48,30],[16,-4,1.21,29],[17,5,1.53,34],
-    [12,14,1.49,32],[5.3,17,1.22,27],[-13.8,12.1,1.61,32]
+    [-8.85,-5.7,1.43,31],[9.963,3.905,1.31,33],[2.446,11.721,1.4,32],
+    [-9.225,4.948,1.17,30],[13.168,-7.284,1.51,33],[-7.928,10.632,1.12,26],
+    [-15.65,-0.645,1.3,25],[-13.572,-9.416,1.41,33],[-10.289,-15.874,1.14,31],
+    [13.503,-13.63,1.48,30],[16.011,-4.006,1.21,29],[16.791,5.024,1.53,34],
+    [12,13.999,1.49,32],[5.343,16.991,1.22,27],[-13.439,12.174,1.61,32]
   ];
   for(const [x,z,r,h] of ring){
     const a=atan2(-x,-z),seed=R()*57;
@@ -27,15 +27,17 @@ function populate(){
   }
   // Off-centre groves with openings towards the pond, berries and meadow.
   const pine=rand(481);
-  for(const [x,z,h] of [
-    [-20.98,-1,22],[-5.76,-11.22,23],[-19.05,-14.47,25],
-    [7.04,-8.19,25],[19.69,-12.29,23],[5.92,-12.1,21],
-    [10.55,-1.37,24],[22.87,2.35,25],[6.58,8.08,25],
-    [-2.7,8.84,25],[-1,18,24],[-9.57,-.81,22],
-    [-19.24,8.09,26],[-14.5,18.96,24],[13.18,-20.15,25],
-    [-11.38,-21.65,24],[5.35,-23.28,23],[10.35,20.37,25]
+  // Orient the whole tree once. The spacing includes the full spread
+  // of all six sprays on every tier, checked against bark and neighbours.
+  for(const [x,z,h,turn] of [
+    [-21.709,-1.326,21,1.0632],[-5.758,-11.216,23,0.0302],[-19.565,-14.476,24,-0.0836],
+    [7.04,-8.19,21,0.5797],[19.721,-12.268,21,0.3479],[5.291,-15.993,20,-0.8315],
+    [10.55,-1.37,20,-0.1084],[23.123,2.377,23,0.8961],[6.58,8.08,21,-0.7934],
+    [-2.841,8.525,22,-1.1903],[-1.054,18.497,23,0.6963],[-9.062,-0.204,21,-0.283],
+    [-19.509,8.246,24,-2.3386],[-14.555,18.971,22,-0.622],[14.426,-20.898,23,-0.9884],
+    [-12.04,-20.897,21,-2.7212],[5.061,-24.431,21,-2.4568],[10.372,20.392,23,0.309]
   ]){
-    trees.push({x,z,h,r:h*.025,seed:pine()*57,spruce:true})
+    trees.push({x,z,h,r:h*.025,turn,seed:pine()*57,spruce:true})
   }
   // A low fern at selected roots, independent of the meadow seed.
   const fernSeed=rand(6218);
@@ -139,11 +141,14 @@ function botany(clear){
 }
 function outskirts(clear){
   const rng=rand(3682);
-  for(const [x,z,r,h] of [[-19.6,-9.3,1.43,29],[21,-4,1.61,33],[-6.7,-20.4,1.47,30],[7.2,-19.2,1.31,29],[-8,19.5,1.57,34],[16.8,14.4,1.17,25]]){
+  for(const [x,z,r,h] of [
+    [-19.861,-8.245,1.43,29],[20.956,-4.05,1.61,33],[-4.92,-22.25,1.47,30],
+    [8.65,-19.642,1.31,29],[-7.945,19.49,1.57,34],[16.8,14.4,1.17,25]
+  ]){
     trees.push({x,z,r,h,seed:rng()*53})
   }
   for(let i=0;i<27;i++){
-    const a=TAU*(i+rng()*.42)/27,d=bounds+3.4+3.1*rng();
+    const a=TAU*(i+rng()*.42)/27,d=bounds+4.9+3.1*rng();
     if(cos(a)<-.955||i===5||i===18)continue;
     const x=d*sin(a),z=d*cos(a);
     trees.push({x,z,r:1.04+1.06*rng(),h:26+11*rng(),seed:64*rng()})
@@ -262,7 +267,7 @@ function plantBeds(){
       rootGrid.get(cell).push(o);
       const seed=sin(21*o.x+7*o.z);
       o.spring={span:o.h*spread,k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
-        x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,owner:null};
+        x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,peak:0,hold:0,pressed:false};
     }
   }
   bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
@@ -286,29 +291,42 @@ function brushPast(walker,prevX,prevZ,radius){
       if(pressure<=b.load)continue;
       // Remember which side of the stride took the stem. A direct hit
       // parts the bed instead of reversing direction under the feet.
-      if(b.owner!==walker){
+      if(!b.pressed){
         if(speed>.00001){
           const side=(x*v-z*u)/speed;
           const sign=abs(side)<.045?b.side:Math.sign(side);
           b.dx=(v*sign+.34*u)/speed;b.dz=(-u*sign+.34*v)/speed
         }else{b.dx=d?x/d:b.side;b.dz=d?z/d:0}
-        b.owner=walker
-      }else if(d>radius*.87&&speed>.00001){
-        // Carry the bend around the root on a curved pass. Suppress this
-        // correction across the centre where the radial angle is singular.
-        const turn=atan2(u*z-v*x,d*d+u*x+v*z)*ease((d-radius*.87)/.31);
-        const nx=b.dx*cos(turn)-b.dz*sin(turn);
-        b.dz=b.dx*sin(turn)+b.dz*cos(turn);b.dx=nx
+        b.pressed=true
       }
       b.load=pressure;yielding.add(o)
     }
   }
 }
+// A pressed stem and its flower sweep a strip, from the root out to
+// the laid-down tip. Either animal can keep that strip pinned, including
+// when it stops beyond the root's contact radius or retraces its steps.
+function onStem(o,b,p,r){
+  if(p.y-waterLevel(p)>.16||p===you&&buried>.8)return false;
+  const x=p.x-o.x,z=p.z-o.z;
+  const u=clip(x*b.dx+z*b.dz,0,o.h*sin(min(1.43,b.lean*b.peak)));
+  const width=r+b.span+.10;
+  return (x-u*b.dx)**2+(z-u*b.dz)**2<width*width
+}
 function sway(dt,px,pz,mx,mz){
   brushPast(you,px,pz,.52);brushPast(mate,mx,mz,.62);
   for(const o of yielding){
     const b=o.spring;
-    if(!b.load)b.owner=null;
+    // Keep the strongest bend through contact and a short unloading
+    // interval. A light brush at the very edge still springs back freely.
+    b.peak=max(b.peak,b.load);
+    if(b.peak>.16&&(onStem(o,b,you,.52)||onStem(o,b,mate,.62)))b.hold=.11;
+    else b.hold=max(0,b.hold-dt);
+    if(b.hold)b.load=b.peak;
+    else{
+      b.peak=b.load;
+      if(!b.load)b.pressed=false
+    }
     const k=b.k*(b.load?2.45:1),damping=b.load?.93:.61;
     // Exact damped spring step with a gently underdamped release.
     const a=k*damping,w=sqrt(k*k-a*a),decay=Math.exp(-a*dt);
@@ -322,12 +340,20 @@ function sway(dt,px,pz,mx,mz){
     }
     const magnitude=hypot(b.x,b.z);
     if(!b.load&&!magnitude)yielding.delete(o);
-    if(b.cached&&(dx||dz||!magnitude))stored=false;
+    // A passing foot can move along the stem even at constant angle.
+    const feet=you.x!==px||you.z!==pz||mate.x!==mx||mate.z!==mz||
+      you.y!==b.lastY||buried!==b.lastDepth;
+    if(b.cached&&(dx||dz||!magnitude||feet))stored=false;
+    b.lastY=you.y;b.lastDepth=buried;
     b.load=0;
     o.flex=magnitude?b:null;
     if(magnitude){
       b.nx=b.x/magnitude;b.nz=b.z/magnitude;
-      b.angle=min(1.43,b.lean*magnitude)
+      b.angle=min(1.43,b.lean*magnitude);
+      // Even at full lean a side stem pointing against the bend can
+      // stand almost upright. Let the whole fan settle under deep pressure.
+      b.weight=ease(magnitude/.24);
+      b.fold=3.6*ease((magnitude-.46)/.51)/o.h
     }
   }
 }
@@ -343,7 +369,14 @@ function bentPoint(o,x,y,z){
   const theta=b.angle*(.52+.48*ease(y/(o.h*.43)));
   const u=(x-o.x)*b.nx+(z-o.z)*b.nz,c=cos(theta),s=sin(theta);
   const shift=y*s-u*(1-c);
-  return project(x+shift*b.nx,max(y*.06,y*c-u*s),z+shift*b.nz)
+  x+=shift*b.nx;z+=shift*b.nz;
+  // A bell on the trailing side of the axis would rotate upwards into
+  // a leg. Only flatten the part under a foot, easing into the free petals.
+  const raised=max(y*.06,y*c-u*s),height=raised/(1+b.fold*raised);
+  const a=ease((.87**2-(x-you.x)**2-(z-you.z)**2)/(.87**2-.49**2))*
+    ease((.31-you.y)/.22)*(1-buried);
+  const m=ease((.97**2-(x-mate.x)**2-(z-mate.z)**2)/(.97**2-.59**2));
+  return project(x,mix(height,min(height,.016),b.weight*max(a,m)),z)
 }
 function bendRig(o){
   rig=o.flex?(x,y,z)=>bentPoint(o,ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os):null
@@ -680,56 +713,10 @@ function paintSprays(){
   }
 }
 paintSprays();
-// Separate neighbouring crowns with a small air gap. For a leaning
-// deciduous trunk, bound every bark ring (including the lobes) above the
-// roots. A half-plane contains the faces as well as their three vertices.
-function growingSpace(o,phase){
-  const planes=[];
-  for(const b of trees){
-    const d=length2(o,b);
-    if(b===o||d>o.h*.29+max(4,b.h*.29))continue;
-    let room;
-    if(b.spruce)room=(d-.14)*o.h/(o.h+b.h);
-    else{
-      let envelope=0;
-      for(const [y,r] of [[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[b.h*.66,.58],[b.h,.056]]){
-        const drift=sin(b.seed+y*.51)*.12+y*.038*cos(b.seed);
-        envelope=max(envelope,(r+.074)*b.r+drift*(o.x-b.x)/d)
-      }
-      room=d-envelope-.12
-    }
-    planes.push({x:(b.x-o.x)/d,z:(b.z-o.z)/d,room})
-  }
-  // Shorten whole sprays, preserving their taper and upturned tips.
-  // Aim the longest sprays into open sky, keeping the variation between tiers.
-  let turn=0,best=-Infinity;
-  for(let i=-48;i<=48;i++){
-    const a=PI*.5+i*PI/48+.245*cos(phase);
-    let reach=.27*o.h;
-    for(const p of planes){
-      const f=p.x*sin(a)+p.z*cos(a);
-      if(f>0)reach=min(reach,p.room/f)
-    }
-    const score=reach-.002*abs(i);
-    if(score>best){best=score;turn=i*PI/48}
-  }
-  function fit(points,start=0){
-    let scale=1;
-    for(const p of planes){
-      let reach=0;
-      for(let j=start;j<points.length;j+=3)reach=max(reach,points[j]*p.x+points[j+2]*p.z);
-      if(reach>p.room)scale=min(scale,p.room/reach)
-    }
-    if(scale<1)for(let j=start;j<points.length;j+=3){
-      points[j]*=scale;points[j+2]*=scale
-    }
-  }
-  return {fit,turn}
-}
 function growFir(o){
   const next=rand(floor(o.seed*2304)),whorls=[];
   const phase=next()*TAU,base=5.20+next()*.24,levels=Math.round((o.h-base)/1.1);
-  const {fit,turn}=growingSpace(o,phase);
+  const turn=o.turn;
   // One independent lower skirt. Keep the existing crown and its seed.
   const skirt=rand(floor(o.seed*8192)+647);
   const joint=3.91+skirt()*.15;
@@ -737,20 +724,22 @@ function growFir(o){
   // The dense inner sprays join around the trunk. Their irregular lower
   // hem also closes the underside when the player looks up from the roots.
   const heart=rand(floor(o.seed*871)+391),shell=[],faces=[];
-  const sides=9,rows=9;
-  const tip=(x,y,z)=>{shell.push(x,y,z);fit(shell,shell.length-3);return shell.length/3-1};
+  // Tuck a narrow, scalloped core inside the sprays. Stagger its ridges
+  // between layers so there is no straight green wall above the trunk.
+  const sides=11,rows=19;
+  const tip=(x,y,z)=>{shell.push(x,y,z);return shell.length/3-1};
   const baseY=joint-.74;
   const foot=tip(0,baseY,0),top=tip(0,o.h,0);
   let prev;
   for(let j=0;j<rows;j++){
     const v=j/rows,y=mix(baseY,o.h,v),row=[];
     for(let i=0;i<sides;i++){
-      const a=i*TAU/sides+phase+.22*(heart()-.5);
-      const r=o.h*(.061+.012*heart())*(1-v)**.76;
-      row.push(tip(sin(a)*r,y+(heart()-.5)*(j?.65:.32),cos(a)*r))
+      const a=i*TAU/sides+phase+.21*(j%2)+.18*(heart()-.5);
+      const r=o.h*(.036+.008*heart()+.008*((i+j)%2))*(1-v)**.43;
+      row.push(tip(sin(a)*r,y+(heart()-.5)*(j?.47:.32),cos(a)*r))
     }
     for(let i=0;i<sides;i++){
-      const k=(i+1)%sides,col=tint(dye,.79+.09*heart());
+      const k=(i+1)%sides,col=tint(dye,.78+.14*heart());
       if(j)faces.push(prev[i],prev[k],row[i],col,prev[k],row[k],row[i],col);
       else faces.push(foot,row[k],row[i],col);
       if(j===rows-1)faces.push(row[i],row[k],top,col)
@@ -758,7 +747,7 @@ function growFir(o){
     prev=row
   }
   while(firScreen.length<shell.length/3)firScreen.push([0.,0.,0.,0.,0.]);
-  o.heart={xyz:new Float32Array(shell),faces:new Int32Array(faces),screen:firScreen,lo:baseY-.16,hi:o.h,r:o.h*.074};
+  o.heart={xyz:new Float32Array(shell),faces:new Int32Array(faces),screen:firScreen,lo:baseY-.16,hi:o.h,r:o.h*.052};
   o.stem=joint;
   o.low=o.heart.lo;o.crown=o.heart.r;
   for(let j=-1;j<levels;j++){
@@ -804,7 +793,6 @@ function growFir(o){
         pos(u,hem,v-width,under,1);
         pos(u,hem,v+width,under,1)
       }
-      fit(points,points.length-(steps+1)*9);
       strips.push(points.length/3,inks[0],inks[1],masks[0],masks[1])
     }
     const xyz=new Float32Array(points);
