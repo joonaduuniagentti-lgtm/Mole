@@ -978,10 +978,9 @@ function copses(){
       [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
     stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
   };
-  for(const [kind,rows] of Object.entries(sites))for(const [index,[x,z,h]] of rows.entries()){
+  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h] of rows){
     const r=h*({birch:.029,pine:.021,lime:.044,gold:.019,stump:.46})[kind];
     const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
-    if(kind==='birch')o.ink=32+index;
     if(kind!=='stump'){
       o.low=h*({pine:.358,birch:.36,gold:.45,lime:.34})[kind];
       o.crown=h*(kind==='gold'?.25:.36);
@@ -1079,6 +1078,7 @@ function birchWood(variant,stem){
       normal=cross(V,tangent);
       const mark=i>0&&i<=chips,turn=phase+PI*i+.51*sin(i*1.72)+.19*cos(i*.77);
       const row=[],lo=[],hi=[];
+      const shade=.14*max(0,1-P[1]*9)+.27*ease((P[1]-.38)/.18);
       for(let j=0;j<n;j++){
         const angle=j*TAU/n;
         const p=P.map((v,k)=>v+r*(cos(angle)*normal[k]+sin(angle)*V[k]));
@@ -1088,7 +1088,7 @@ function birchWood(variant,stem){
         const point=f=>vertex(p[0]+tangent[0]*f,p[1]+tangent[1]*f,p[2]+tangent[2]*f);
         lo[j]=point(-width);
         hi[j]=width?point(.76*width):lo[j];
-        row[j]=tint(0xfffbe6,.958+.04*cos(angle+.7)+.022*next()-.14*max(0,1-P[1]*9))
+        row[j]=tint(0xfffbe6,.958+.04*cos(angle+.7)+.022*next()-shade)
       }
       if(i)for(let j=0;j<n;j++){
         const k=(j+1)%n;
@@ -1099,36 +1099,35 @@ function birchWood(variant,stem){
       previous=hi
     }
   }
-  function bow(base,angle,span,rise,bend,fall,r,marks,twist=0,split=false){
-    // Cubic control points in the radial plane. The tips turn down gently.
+  function bow(base,angle,span,rise,bend,endHeight,r,marks,twist=0,split=false){
+    // Cubic control points in the radial plane. The tips turn back into the crown.
     const path=t=>{
-      const s=1-t,d=span*(3*s*s*t*(split?.49:.08)+3*s*t*t*(split?.67:.81)+t*t*t);
-      const y=3*s*s*t*rise+3*s*t*t*bend+t*t*t*fall;
+      const s=1-t,d=span*(3*s*s*t*(split?.49:.08)+3*s*t*t*(split?.67:.9)+t*t*t*(split?1:.84));
+      const y=3*s*s*t*rise+3*s*t*t*bend+t*t*t*endHeight;
       const a=angle+twist*t;
       return [base[0]+d*sin(a),base[1]+y,base[2]+d*cos(a)]
     };
     if(split===stem)sweep(path,t=>r*(1-.78*t),14,marks,split?PI*.49:PI*.33);
     return path
   }
-  const twin=bow(axis(.151),hand*1.42,.087,.131,.253,.349,.021,13,.12,true);
-  // Let the bole flow into the last arch. Above it the crown is all leaves.
-  const forkHeight=15/27;
+  const twin=bow(axis(.151),hand*1.42,.091,.119,.204,.405,.021,13,.12,true);
+  // Carry the fork up inside the opaque canopy.
+  const forkHeight=17/27;
   if(stem){
     sweep(t=>axis(t*forkHeight),t=>{
       const y=t*forkHeight;
       return .025*(1-.38*y-.49*y**5)+.009*max(0,1-23*y)-.004*t**9
-    },15,14,PI/2,16);
+    },17,15,PI/2,16);
     return
   }
-  bow(twin(.68),hand*1.48,.142,.118,.115,.029,.012,8,.2);
-  bow(twin(.94),hand*.86,.168,.099,.117,.061,.01,4,-.13);
-  const fork=bow(axis(.395),-hand*1.7,.259,.175,.164,.047,.017,9,-.17);
-  bow(fork(.32),-hand*.88,.202,.085,.098,.055,.0115,5,.185);
-  bow(axis(.404),-hand*2.67,.224,.117,.119,.034,.012,7,-.05);
-  const high=bow(axis(.487),hand*1.58,.257,.278,.27,.11,.0205,11,.16);
-  bow(high(.18),hand*2.05,.177,.084,.085,-.004,.01,5,.19);
-  bow(axis(forkHeight),-hand*2.29,.223,.158,.167,.085,.016,8,.22);
-  bow(axis(.527),-hand*.245,.219,.106,.145,.045,.011,5,-.4);
+  // The lower limbs sweep out from the fork and turn up into the foliage.
+  // Stop each one inside the crown, before it could emerge on its far side.
+  bow(twin(.56),hand*1.48,.102,.12,.086,.271,.015,8,.2);
+  bow(twin(.77),hand*.42,.10,.043,.1,.196,.011,5,-.13);
+  const fork=bow(axis(.305),-hand*1.68,.16,.141,.129,.312,.019,10,-.17);
+  bow(fork(.32),-hand*.46,.123,.064,.08,.195,.010,6,.22);
+  bow(axis(.375),-hand*2.7,.128,.059,.128,.236,.013,7,-.05);
+  bow(axis(.409),hand*2.31,.115,.065,.071,.18,.013,6,.13);
 }
 // Paint an unbroken cloud with overlapping dabs. The points are distributed
 // over a scalloped surface in object space, so the grain travels with the tree.
@@ -1140,34 +1139,40 @@ function birchLeaves(variant){
     const c=sqrt(1-s*s),x=c*sin(a),z=c*cos(a);
     const relief=.063*sin(11*s+3*x+.7)*c+.05*cos(12*x-5*z+2*s)+.046*sin(10*z+6*s);
     const r=min(.32/c,.291*(1+relief+.027*s+.103*cos(9*s+3*z)+.045*cos(15*s-4*x)));
-    const h=max(.397,.72+.335*s+.046*x+.038*z+.053*c*sin(8*x+7*z)+.011*next());
+    // Tuck a darker, continuous underside beneath the scalloped outline.
+    const lift=clip(-s);
+    const skirt=.143*lift**1.6-.03*lift*cos(12*x-5*z+variant)*sin(11*z+4*x);
+    const billow=skirt+(1-.48*lift)*(.046*x+.038*z+.053*c*sin(8*x+7*z));
+    const underside=.514+.044*c*c-.015*cos(10*x-6*z+variant)*sin(11*z+4*x);
+    const h=mix(.72+.335*s+billow,underside,ease((lift-.48)/.39))+.011*next();
     const light=clip(.39-.47*s+.11*x+.52*noise(4*x+z,3*s-z)+.18*next());
     const dye=variant?0x4a9068:0x167568;
-    const base=blend(color(dye),color(variant?0xadd281:0x8dd294),light);
+    const sun=blend(color(dye),color(variant?0xadd281:0x8dd294),light);
+    const base=blend(sun,color(variant?0x2d683e:0x195d48),.61*lift**2);
     const ink=blend(color(0x05302d),color(0x265d40),light);
-    // Broaden only the green wash near the top. Keep the dark marks
+    // Overlap the green wash across the folds. Keep the dark marks
     // and the small flecks along the silhouette at their original scale.
-    const spread=1+.24*clip((h-.65)/.1);
-    points.push({x:x*r,y:h,z:z*r,base,ink,size:.092+.04*next(),w:.0185+.0045*next(),tip:false,spread});
+    const spread=1.22+.12*clip((h-.65)/.1)+.11*lift;
+    points.push({x:x*r,y:h,z:z*r,base,ink,size:.092+.04*next(),w:.0185+.0045*next(),tip:false,spread,curve:.95+5.65*ease((h-.55)/.2)});
     // A broken fringe of smaller brush tips beyond the main wash.
     if(fringe()<.62){
-      const offset=.019+.009*fringe();
+      const offset=.019+.009*fringe(),width=.004+.0035*fringe();
+      if(lift>.58)continue;
       points.push({x:x*(r+offset),y:h+s*offset,z:z*(r+offset),
-        base:blend(base,ink,.13),ink,size:.56,w:.004+.0035*fringe(),tip:true,spread:1})
+        base:blend(base,ink,.13),ink,size:.56,w:width,tip:true,spread:1,curve:6.6})
     }
   }
   return points
 }
 function birch(o,along,side){
-  const key='birch'+o.variant,id=o.ink,h=o.h,angle=o.a+2.38;
-  if(firVisible(along,side,h*.106,-.005*h,h*.57))
-    stamp(template(key+'stem',()=>birchWood(o.variant,true)),o,angle,id);
-  if(!firVisible(along,side,o.crown,o.low,h*1.18))return;
+  const key='birch'+o.variant,h=o.h,angle=o.a+2.38;
+  if(firVisible(along,side,h*.106,-.005*h,h*.65))
+    stamp(template(key+'stem',()=>birchWood(o.variant,true)),o,angle);
+  if(!firVisible(along,side,o.crown,.29*h,h*1.18))return;
   const limbs=template(key,()=>birchWood(o.variant,false));
-  stamp(limbs,o,angle,id);
+  stamp(limbs,o,angle);
   const C=cos(angle-viewYaw)*h,S=sin(angle-viewYaw)*h;
-  // As in the painted cels, reserve the white branches against their own
-  // canopy. All other scenery, characters and trees use normal depth.
+  // Branches and leaves share the depth buffer, including on the far side.
   if(!limbs.leaves)limbs.leaves=birchLeaves(o.variant);
   for(const p of limbs.leaves){
     const d=along+p.x*S-p.z*C,v=p.y*h-camY,w=d*cp-v*sp;
@@ -1175,7 +1180,8 @@ function birch(o,along,side){
     const q=1/w,k=F*q,mark=p.w*h*k,r=mark*p.spread;
     const u=W*.5+(side+p.x*C+p.z*S)*k,y=cy-(d*sp+v*cp)*k;
     if(u+r<0||y+r<0||u-r>=W||y-r>=H)continue;
-    const inv=1/(mark*mark),bias=6.6*p.w*h;
+    // A shallow dab at the join keeps a branch from showing between strokes.
+    const inv=1/(mark*mark),bias=p.w*h*p.curve;
     // A convex dab keeps its pigment near the centre. Set fringe flecks
     // behind the wash so that only their exposed rims survive.
     const feather=.072+.35/mark,surface=p.tip?w+.107*h:w;
@@ -1183,11 +1189,12 @@ function birch(o,along,side){
       const dy=j-y,span=sqrt(max(0,r*r-dy*dy));
       for(let l=max(0,ceil(u-span)),b=min(W,ceil(u+span)),i=j*W+l;l<b;l++,i++){
         const dx=l-u,f=(dx*dx+dy*dy)*inv,z=1/(surface+bias*f);
-        if(z<=depth[i]||mesh[i]===id||(glazeBark&&mesh[i]===glazeBark))continue;
+        if(z<=depth[i])continue;
         const stain=clip(.5+(p.size-f)/feather);
         const col=lerp8(p.base,p.ink,(stain*224+32*max(0,1-f))|0);
         if(glazeBark){
-          pixels[i]=lerp8(pixels[i],col,barkWeight);mesh[i]=glazeBark
+          if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
+          pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
         }else{pixels[i]=col;mesh[i]=2}
         depth[i]=z
       }
