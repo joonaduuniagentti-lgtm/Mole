@@ -18,9 +18,9 @@ function place(x=0,y=0,z=0,a=0,s=1){
 // Keep controls in the player's requested frame. Ease only the correction,
 // on simulation ticks, so extra draws and pointer picking never move the camera.
 let viewYaw=0,reach=5.1;
-const boom={lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
+const boom={rise:0,lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
 function clearBoom(){
-  boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
+  boom.rise=0;boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
 }
 // Take over the current view once at the start of a gesture. Repeated
 // pointer events must not add the obstacle correction to the user's yaw.
@@ -167,6 +167,8 @@ function advanceBoom(dt,vx=0,vz=0){
     }else b.pull=dist-hard
   }
   b.lag=actual-want;
+  const rise=brushTilt(you,s,c,dist-b.pull);
+  b.rise=rise>=b.rise?rise:dampView(b.rise,rise,7,1.95,dt);
   // Duck immediately for clearance. Recover gently, without peeking
   // up through each brief opening in the canopy during a fast pan.
   const limit=canopyTilt(you,s,c,max(closestArm,dist-b.pull));
@@ -204,17 +206,69 @@ function canopyTilt(p,sn,cs,reach){
   }
   return tilt
 }
+// Look over the rounded shoulders of shrubs between the subject and lens.
+// Radii and heights follow the rows of the painted dome, in units of o.h.
+const shoulder=[[.6,.33],[.56,.5],[.49,.64],[.4,.75],[.29,.83],[.16,.89]];
+function brushTilt(p,s,c,arm){
+  let angle=0;
+  for(const o of scrub){
+    const x=o.x-p.x,z=o.z-p.z,d=x*s+z*c,side=abs(x*c-z*s);
+    if(d<=0||side>o.r+.62||d>arm+o.r+.55)continue;
+    const h=o.h*(o.kind==='lime'?.89:1);
+    for(const [width,y] of shoulder){
+      const r=width*o.h;
+      if(side>=r+.96)continue;
+      // Smooth the tangent so a camera pan does not snap at the rim.
+      const u=min(side/r,1);
+      const front=d-r*(1-.5*u*u-.12*u**4)+1.48*max(0,side-r);
+      const weight=ease((r+.96-side)/1.07)*ease((arm+.85-front)/1.4)*ease(d/.94);
+      angle=max(angle,weight*atan2(y*h-.78,max(.36,front)))
+    }
+  }
+  return min(angle,1.31)
+}
+// Shorten a raised boom under overhanging boughs.
+function roofArm(p,s,c,tilt,arm){
+  const slope=Math.tan(tilt);
+  let length=arm;
+  for(const o of trees){
+    if(!o.ceiling||o.low-1.47>=arm*slope)continue;
+    const edge=o.crown+arm+1.6;
+    if((p.x-o.x)**2+(p.z-o.z)**2>edge*edge)continue;
+    for(const q of o.ceiling){
+      if(q.h>=arm*slope)continue;
+      const x=q.x-p.x,z=q.z-p.z,d=x*s+z*c,side=x*c-z*s;
+      const gap=hypot(side,d-clip(d,0,arm))-q.r;
+      if(gap<1.6&&d+q.r+.4>q.h/slope)
+        length=min(length,mix(q.h/slope,arm,ease((gap-.25)/1.35)))
+    }
+  }
+  return max(2.8*cos(tilt),length)
+}
+
 function viewpoint(p){
   viewYaw=yaw+(inside?0:boom.side+boom.lag);
   sn=sin(viewYaw);cs=cos(viewYaw);
   reach=inside?dist:max(closestArm,dist-boom.pull);
-  const tilt=inside?pitch:min(boom.ceiling,canopyTilt(p,sn,cs,reach));
+  let raise=0,tilt=inside?pitch:min(boom.ceiling,canopyTilt(p,sn,cs,reach));
+  if(!inside){
+    const rise=max(boom.rise,brushTilt(p,sn,cs,reach));
+    if(rise>tilt){
+      const length=reach/cos(tilt);
+      reach=min(length*cos(rise),roofArm(p,sn,cs,rise,reach));
+      raise=ease((rise-tilt)/.23);tilt=rise
+    }
+  }
   cp=cos(tilt);sp=sin(tilt);
   // Keep a real increase in subject size as the camera moves in.
   // Limit magnification only at close range and leave headroom for a jump.
   const tight=ease((3.86-reach)/1.62);
   const safe=3.48+tight*(.10+1.25*ease(((p.y||0)-.12)/1.06)+1.2*sp);
   F=baseF*min(1,reach/safe);
+  if(raise){
+    const length=reach/cp;
+    F=mix(F,baseF*min(1,length/(3.8+1.35*ease(((p.y||0)-.12)/1.06))),raise)
+  }
   camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+reach*sp/cp;
   // A soft framing margin for jumps at close zoom. Slide the image down
   // a little without moving the lens into a bough or changing its angle.

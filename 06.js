@@ -272,7 +272,8 @@ function plantBeds(){
         x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,hold:0,pressed:false};
     }
   }
-  bed(scrub,.51,14,.62);
+  // Only the leafy fringe yields. The rooted volume never bends away.
+  bed(scrub,.59,15,.052);
   bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
   bed(bells,.55,12,1.08);bed(spires,.29,13,1.12);bed(rushes,.42,11,1.04);
   bed(pads,.86,12,.46);bed([fruit],.74,16,.68,false);
@@ -355,6 +356,8 @@ function brushPast(walker,prevX,prevZ,radius,soles){
           const angle=Math.asin(clip(edge/max(1e-6,hypot(u,v)),-1,1))-atan2(u,v);
           pressure=max(pressure,min(limit,maxLean,angle/b.lean,max(overlap*6,clearance)))
         }
+      }else if(o.bush){
+        pressure=ease((o.r+.16-d)/.16)
       }else pressure=max(pressure,.64*ease((radius+b.span*.76-d)/max(.21,b.span)));
       // A low toe can press the base before the body reaches it.
       for(const foot of soles){
@@ -1053,7 +1056,7 @@ function copses(){
   }
 
   // Distinct shrubs share a low, wide silhouette. Their smaller lobes flex
-  // independently. Keep the centre line from the burrow to the pond open.
+  // slightly at the edge. Keep the centre line from the burrow to the pond open.
   function bank(x,z,h,kind,a){
     for(let i=0;i<3;i++){
       const d=(i===0?0:i===1?-.53:.51)*h;
@@ -1065,7 +1068,7 @@ function copses(){
   bank(-4.9,-6.9,3.98,'lime',-.25);bank(-6.43,-5.43,2.77,'star',.46);
   bank(4.44,-7.75,3.76,'berry',.28);bank(6.11,-6.42,2.64,'star',.15);
   bank(-3.55,-10.25,2.96,'star',.54);bank(4.25,-12.85,3.87,'lime',-.21);
-  bank(-7.49,-14.14,3.71,'berry',.7);bank(-3.12,-24.11,4.36,'lime',.4);
+  bank(-7.49,-14.14,3.71,'berry',.7);bank(-4.05,-24.11,4.36,'lime',.4);
   bank(1,-23.75,3.74,'berry',-.54);bank(8.15,2.21,3.16,'star',1.22);
   bank(-6.9,3.98,3.46,'berry',1.4);bank(4.35,10.36,3.11,'lime',.24);
   for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12&&hypot(t.x,t.z)<bounds+9){
@@ -1910,44 +1913,7 @@ function mushroom(){
     ball(.408*cos(a),.812,.408*sin(a),.052,.047,.051,0xffebda,5)
   }
 }
-// Keep the full silhouette and contact animation of every bush. Only foliage
-// lying across the view of the player needs a separate foreground wash.
-const nearLeaves=[];
-let leafIDs;
-function inFront(o){
-  const x=o.x-you.x,z=o.z-you.z,d=x*sn+z*cs;
-  const r=o.h*(o.flex?1.19:.69);
-  return d+r>-.9&&d-r<reach&&abs(x*cs-z*sn)<r+2.6
-}
-function frameLeaves(){
-  const scene=pixels,zbuf=depth,ids=mesh;
-  if(!leafIDs||leafIDs.length!==W*H)leafIDs=new Uint8Array(W*H);
-  if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
-  // One front surface, even where three lobes or two banks overlap.
-  pixels=distancePaint;mesh=leafIDs;depth=spareZ;depth.fill(0);
-  for(const o of nearLeaves)groveTree(o);
-  pixels=scene;depth=zbuf;mesh=ids;
-  const focus=reach/cp,unit=focus/F;
-  for(let y=0,i=0;y<H;y++){
-    const dy=(cy-y)*unit,vertical=dy*dy*.42;
-    for(let x=0;x<W;x++,i++){
-      const q=spareZ[i];
-      if(q<=depth[i])continue;
-      const d=1/q,dx=(x-W*.5)*unit;
-      const cover=ease((focus+.56-d)/1.07);
-      const margin=ease((dx*dx+vertical-.56)/2.58);
-      let weight=mix(1,.26+.74*margin,cover)*(.18+.82*ease((d-.22)/1.84));
-      if(mesh[i]===4)weight=min(weight,.27);
-      const fog=clip((d-5.8)/14)*.54;
-      const col=fog?blend(distancePaint[i],0xffc2cbbc,fog):distancePaint[i];
-      pixels[i]=lerp8(pixels[i],col,(256*weight)|0);
-      if(weight>.75){depth[i]=q;mesh[i]=3}
-    }
-  }
-}
-
 function drawStill(){
-  nearLeaves.length=0;
   depth.fill(0);mesh.fill(0);edge=2;place();
   if(visible(home,1.8,1.36))hill();
   place();edge=2;
@@ -1962,8 +1928,7 @@ function drawStill(){
     }
   }
   for(const o of scrub)if(o.flex||visible(o,o.h*.65,o.h*1.1)&&!behindTrunk(o,o.h*.65,o.h*1.1)){
-    if(inFront(o))nearLeaves.push(o);
-    else groveTree(o)
+    groveTree(o)
   }
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
@@ -2065,7 +2030,6 @@ function drawField(){
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
   if(flyP[2]>0&&!night)winged();
   inkEdges();
-  if(nearLeaves.length)frameLeaves();
   finish()
 }
 
@@ -2170,7 +2134,14 @@ function paths(){
     if(hypot(o.x,o.z)<bounds+r)obstacles.push({x:o.x,z:o.z,r})
   }
   for(const o of shrooms)obstacles.push({x:o.x,z:o.z,r:.55+.47*o.h,cap:true});
-  for(const o of obstacles)rim(o,nodes,o.cap?10:20);
+  // The same solid footprint is used by both walkers, the route planner
+  // and pointer destinations. Individual lobes overlap inside each bank.
+  for(const o of scrub){
+    o.r=.59*o.h+.46;
+    if(hypot(o.x,o.z)<bounds+o.r)obstacles.push(o)
+  }
+  for(const o of obstacles)rim(o,nodes,o.cap?10:o.bush?24:20);
+  indexBlocks();
   indexPaths();
   mate.r=friendGap
 }
@@ -2181,7 +2152,7 @@ function limit(p,fromX,fromZ){
     p.x=clip(p.x,-2.36,2.36);p.z=clip(p.z,-.26,1.56);return
   }
   const digging=down&&p===you;
-  const skip=o=>digging&&!o.cap&&o!==mate||o===obstacles[0]&&p===you&&p.y>.85;
+  const skip=o=>digging&&!o.cap&&!o.bush&&o!==mate||o===obstacles[0]&&p===you&&p.y>.85;
   const count=obstacles.length+(p===mate?0:1);
   const x=p.x,z=p.z;
   for(let n=0;n<12;n++){
@@ -2216,11 +2187,31 @@ function limit(p,fromX,fromZ){
     if(legal(u,v)){p.x=u;p.z=v;return}
   }
 }
+// Most path queries join nearby waypoints. Index every tile touched by
+// a solid's footprint, including tiles across the edge of the meadow.
+const blocks=new Map(),tile=6;
+function indexBlocks(){
+  for(const o of obstacles){
+    for(let i=floor((o.x-o.r)/tile);i<=floor((o.x+o.r)/tile);i++)
+      for(let j=floor((o.z-o.r)/tile);j<=floor((o.z+o.r)/tile);j++){
+        const key=i+64*j;
+        if(!blocks.has(key))blocks.set(key,[]);
+        blocks.get(key).push(o)
+      }
+  }
+}
 function clearPath(a,b,skipHome,avoidFriend=false){
   const u=b.x-a.x,v=b.z-a.z,d=u*u+v*v||1;
-  for(let j=skipHome?1:0;j<obstacles.length+(avoidFriend?1:0);j++){
-    const o=obstacles[j]||mate,x=o.x-a.x,z=o.z-a.z,t=clip((u*x+v*z)/d);
-    if((x-u*t)**2+(z-v*t)**2<(o.r-.003)**2)return false
+  function hit(o){
+    const x=o.x-a.x,z=o.z-a.z,t=clip((u*x+v*z)/d);
+    return (x-u*t)**2+(z-v*t)**2<(o.r-.003)**2
+  }
+  if(avoidFriend&&hit(mate))return false;
+  const x0=floor(min(a.x,b.x)/tile),x1=floor(max(a.x,b.x)/tile);
+  const z0=floor(min(a.z,b.z)/tile),z1=floor(max(a.z,b.z)/tile);
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+    const group=blocks.get(i+64*j);
+    if(group)for(const o of group)if(!(skipHome&&o===obstacles[0])&&hit(o))return false
   }
   return true
 }
