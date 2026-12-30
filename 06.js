@@ -266,7 +266,7 @@ function plantBeds(){
       if(!rootGrid.has(cell))rootGrid.set(cell,[]);
       rootGrid.get(cell).push(o);
       const seed=sin(21*o.x+7*o.z);
-      o.spring={span:o.h*spread,k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
+      o.spring={span:o.h*spread,fringe:group===bells?.13*o.h:0,k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
         x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,peak:0,hold:0,pressed:false};
     }
   }
@@ -283,7 +283,7 @@ function brushPast(walker,prevX,prevZ,radius){
     const roots=rootGrid.get(i+32*j);
     if(!roots)continue;
     for(const o of roots){
-      const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span+.16;
+      const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span+.16+b.fringe;
       if(x*x+z*z>=reach*reach)continue;
       const d=hypot(x,z);
       const pressure=ease((reach-d)/(reach-.22))*
@@ -297,7 +297,18 @@ function brushPast(walker,prevX,prevZ,radius){
           const sign=abs(side)<.045?b.side:Math.sign(side);
           b.dx=(v*sign+.34*u)/speed;b.dz=(-u*sign+.34*v)/speed
         }else{b.dx=d?x/d:b.side;b.dz=d?z/d:0}
-        b.pressed=true
+        b.tx=b.dx;b.tz=b.dz;b.pressed=true
+      }
+      // Steer the whole spray away from the approaching body. At the
+      // root keep the original side of the stride, even on reversal.
+      if(b.fringe&&d>.001&&b.peak<.97){
+        const part=ease((.68-d)/.28);
+        const dx=mix(x/d,b.dx,part),dz=mix(z/d,b.dz,part);
+        const norm=hypot(dx,dz);
+        if(norm>.001){
+          const scale=hypot(b.dx,b.dz)/norm;
+          b.tx=dx*scale;b.tz=dz*scale
+        }
       }
       b.load=pressure;yielding.add(o)
     }
@@ -312,7 +323,7 @@ function onStem(o,b,p,r){
   // Keep the full spread at the flower head. A heel clears the
   // narrower base sooner when walking across the stem.
   const length=o.h*sin(min(1.43,b.lean*b.peak));
-  const inv=1/sqrt(b.dx*b.dx+b.dz*b.dz),nx=b.dx*inv,nz=b.dz*inv;
+  const inv=1/sqrt(b.tx*b.tx+b.tz*b.tz),nx=b.tx*inv,nz=b.tz*inv;
   const u=clip(x*nx+z*nz,0,length);
   const width=r+b.span*(.78+.22*u/length)+.02;
   return (x-u*nx)**2+(z-u*nz)**2<width*width
@@ -338,12 +349,13 @@ function sway(dt,px,pz,mx,mz){
     // Exact damped spring step with a gently underdamped release.
     const a=k*damping,w=sqrt(k*k-a*a),decay=Math.exp(-a*dt);
     const c=decay*cos(w*dt),s=decay*sin(w*dt)/w;
-    const x=b.x-b.dx*b.load,z=b.z-b.dz*b.load;
+    const tx=b.tx*b.load,tz=b.tz*b.load;
+    const x=b.x-tx,z=b.z-tz;
     const dx=(c+a*s-1)*x+s*b.vx,dz=(c+a*s-1)*z+s*b.vz;
     b.vx=(c-a*s)*b.vx-s*k*k*x;b.vz=(c-a*s)*b.vz-s*k*k*z;
     b.x+=dx;b.z+=dz;
     if(hypot(x,z)<.00015&&hypot(b.vx,b.vz)<.003){
-      b.x=b.dx*b.load;b.z=b.dz*b.load;b.vx=b.vz=0
+      b.x=tx;b.z=tz;b.vx=b.vz=0
     }
     const magnitude=hypot(b.x,b.z);
     if(!b.load&&!magnitude)yielding.delete(o);
@@ -357,10 +369,11 @@ function sway(dt,px,pz,mx,mz){
     if(magnitude){
       b.nx=b.x/magnitude;b.nz=b.z/magnitude;
       b.angle=min(1.43,b.lean*magnitude);
-      // Even at full lean a side stem pointing against the bend can
-      // stand almost upright. Let the whole fan settle under deep pressure.
-      b.weight=ease(magnitude/.24);
-      b.fold=3.6*clip(magnitude)**4/o.h
+      // Light contact only turns the flower. As the stem lies down
+      // fold the whole spray towards the soil, using one compression
+      // for all petals regardless of their distance from the walker.
+      b.fold=1.6*ease((magnitude-.74)/.26)/o.h;
+      b.flat=ease((magnitude-.73)/.26)
     }
   }
 }
@@ -373,17 +386,20 @@ function bentPoint(o,x,y,z){
     const sink=b.angle*o.h;
     return project(x+b.nx*sink,max(.002,y-sink*.27),z+b.nz*sink)
   }
-  const theta=b.angle*(.52+.48*ease(y/(o.h*.43)));
+  const theta=b.angle*(.52+.48*ease(y/(o.h*.30)));
   const u=(x-o.x)*b.nx+(z-o.z)*b.nz,c=cos(theta),s=sin(theta);
   const shift=y*s-u*(1-c);
   x+=shift*b.nx;z+=shift*b.nz;
-  // A bell on the trailing side of the axis would rotate upwards into
-  // a leg. Only flatten the part under a foot, easing into the free petals.
   const raised=max(y*.06,y*c-u*s),height=raised/(1+b.fold*raised);
-  const a=ease((.87**2-(x-you.x)**2-(z-you.z)**2)/(.87**2-.49**2))*
-    ease((.31-you.y)/.22)*(1-buried);
-  const m=ease((.97**2-(x-mate.x)**2-(z-mate.z)**2)/(.97**2-.59**2));
-  return project(x,mix(height,min(height,.016),b.weight*max(a,m)),z)
+  if(!b.flat)return project(x,height,z);
+  // Only a deeply bowed plant can be stepped on. Cap its height by a
+  // shallow ramp from the sole. A slope of .13 keeps stretch near
+  // one percent at the rim. Keep depth between folded layers.
+  const a=sqrt((x-you.x)**2+(z-you.z)**2)-.49;
+  const m=sqrt((x-mate.x)**2+(z-mate.z)**2)-.59;
+  const gap=max(0,min(a+max(0,you.y-.16)+buried,m));
+  const contact=.013*clip(height*2.15/o.h)+.13*gap;
+  return project(x,mix(height,min(height,contact),b.flat),z)
 }
 function bendRig(o){
   rig=o.flex?(x,y,z)=>bentPoint(o,ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os):null
