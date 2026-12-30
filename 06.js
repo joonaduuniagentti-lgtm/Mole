@@ -266,8 +266,9 @@ function plantBeds(){
       if(!rootGrid.has(cell))rootGrid.set(cell,[]);
       rootGrid.get(cell).push(o);
       const seed=sin(21*o.x+7*o.z);
-      o.spring={span:o.h*spread,fringe:group===bells?.13*o.h:0,k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
-        x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,peak:0,hold:0,pressed:false};
+      o.spring={span:o.h*spread,tips:flowerTips(o,group),grows:group===garden,
+        k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
+        x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,hold:0,pressed:false};
     }
   }
   bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
@@ -275,77 +276,146 @@ function plantBeds(){
   bed(pads,.86,12,.46);bed([fruit],.74,16,.68,false);
   bed(plants,.47,17,1.16,false);bed(garden,.47,17,1.16,false)
 }
-function brushPast(walker,prevX,prevZ,radius){
+// Use the same three curved branches for drawing and first contact.
+// A bell on the far side of the stalk can't touch the passing animal.
+const bellVariant=o=>floor(4*o.a/TAU);
+function bellBranch(variant,i){
+  const b=2.4*i+.31*variant,r=.36+.029*variant;
+  return {b,x:r*sin(b),z:r*cos(b),v:.79-.126*i+.054*sin(variant*5+i)}
+}
+// Samples are relative to the root: x, height, z, radius and optional load limit.
+function flowerTips(o,group){
+  const tips=[],h=o.h;
+  if(group===bells){
+    const c=cos(o.a),s=sin(o.a);
+    for(let i=0;i<3;i++){
+      const {x,z,v,b}=bellBranch(bellVariant(o),i);
+      const u=(x*c+z*s)*h,w=(z*c-x*s)*h;
+      for(let j=1;j<=4;j++){
+        const f=j/5;
+        tips.push([u*f,(v-.13+.78*f-.505*f*f)*h,w*f,.015*h])
+      }
+      tips.push([u,(v-.069)*h,w,.137*h],[u,(v+.051)*h,w,.102*h]);
+      const leafAngle=o.a+b-.78;
+      tips.push([.45*h*sin(leafAngle),.46*h,.45*h*cos(leafAngle),.038*h,.26]);
+    }
+  }else if(group===plants||group===garden||group===spires){
+    const spike=group===spires;
+    for(let i=0;i<(spike?3:o.n);i++){
+      const a=o.a+i*(spike?2.4:2.39),phase=sin(a*5.31);
+      const y=h*(spike?1-i*.16:.719+.237*cos(i*4.44+o.a*.32)+.067*phase);
+      const r=h*(spike ? .19 : .41),x=r*sin(a),z=r*cos(a);
+      tips.push([x*.42,y*.56,z*.42,.015],[x,y,z,h*(spike ? .05 : .16*(1+.18*phase))])
+    }
+  }else return null;
+  return tips
+}
+const gardenGrowth=()=>wet<0?0:clip((t-wet)*.9);
+// The outer radius only selects candidates. Resolve actual overlap with
+// the stalk and each blossom separately. Longer stems need less rotation.
+function brushPast(walker,prevX,prevZ,radius,soles){
   const u=walker.x-prevX,v=walker.z-prevZ,speed=hypot(u,v);
-  const height=walker.y-waterLevel(walker);
+  const height=walker.y-waterLevel(walker),mole=walker===you;
   const cx=floor(walker.x/3),cz=floor(walker.z/3);
   for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
     const roots=rootGrid.get(i+32*j);
     if(!roots)continue;
     for(const o of roots){
-      const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span+.16+b.fringe;
+      const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span*1.35+.34;
       if(x*x+z*z>=reach*reach)continue;
       const d=hypot(x,z);
-      const pressure=ease((reach-d)/(reach-.22))*
-        ease((o.h+.09-height)/min(.26,o.h+.09))*(walker===you?1-buried:1);
-      if(pressure<=b.load)continue;
-      // Remember which side of the stride took the stem. A direct hit
-      // parts the bed instead of reversing direction under the feet.
-      if(!b.pressed){
-        if(speed>.00001){
-          const side=(x*v-z*u)/speed;
-          const sign=abs(side)<.045?b.side:Math.sign(side);
-          b.dx=(v*sign+.34*u)/speed;b.dz=(-u*sign+.34*v)/speed
-        }else{b.dx=d?x/d:b.side;b.dz=d?z/d:0}
-        b.tx=b.dx;b.tz=b.dz;b.pressed=true
-      }
-      // Steer the whole spray away from the approaching body. At the
-      // root keep the original side of the stride, even on reversal.
-      if(b.fringe&&d>.001&&b.peak<.97){
-        const part=ease((.68-d)/.28);
-        const dx=mix(x/d,b.dx,part),dz=mix(z/d,b.dz,part);
-        const norm=hypot(dx,dz);
-        if(norm>.001){
-          const scale=hypot(b.dx,b.dz)/norm;
-          b.tx=dx*scale;b.tz=dz*scale
+      const side=speed?(x*v-z*u)/speed:0,sign=abs(side)<.045?b.side:Math.sign(side);
+      const sx=b.pressed?b.dx:speed?v*sign/speed:d?x/d:b.side;
+      const sz=b.pressed?b.dz:speed?-u*sign/speed:d?z/d:0;
+      const part=ease((radius+.19-d)/.36);
+      let nx=mix(x/max(.001,d),sx,part),nz=mix(z/max(.001,d),sz,part);
+      const norm=hypot(nx,nz);
+      if(norm>.001){nx/=norm;nz/=norm}else{nx=sx;nz=sz}
+      let pressure=ease((radius+.075-d)/.18);
+      if(b.tips){
+        const growth=b.grows?gardenGrowth():1;
+        const along=x*nx+z*nz;
+        const maxLean=.82+.14*ease((radius+.13-d)/.155);
+        const clearance=ease((radius+.22-d)/.20);
+        for(const [dx,y,dz,r,limit=1] of b.tips){
+          const h=y*growth-height;
+          if(h<=0)continue;
+          const girth=mole?max(.30,widthAt(h)):.51;
+          const R=girth+r*growth+.029;
+          const X=x+dx*growth,Z=z+dz*growth;
+          const overlap=R-hypot(X,Z);
+          if(overlap<=0&&(!b.pressed||d>radius+.22))continue;
+          // Find the angle that brings this part just outside the body.
+          // Rotation preserves the component perpendicular to the bend.
+          const across=Z*nx-X*nz,u=(dx*nx+dz*nz)*growth,v=y*growth;
+          if(abs(across)>=R)continue;
+          const edge=sqrt(max(0,R*R-across*across))-along;
+          const angle=Math.asin(clip(edge/max(1e-6,hypot(u,v)),-1,1))-atan2(u,v);
+          pressure=max(pressure,min(limit,maxLean,angle/b.lean,max(overlap*6,clearance)))
         }
+      }else pressure=max(pressure,.64*ease((radius+b.span*.76-d)/max(.21,b.span)));
+      // A low toe can press the base before the body reaches it.
+      for(const foot of soles){
+        const distance=hypot(o.x-foot.x,o.z-foot.z);
+        pressure=max(pressure,foot.weight*ease((foot.r+.09-distance)/.125))
       }
-      b.load=pressure;yielding.add(o)
+      pressure*=ease((o.h+.09-height)/min(.26,o.h+.09))*(mole?1-buried:1);
+      if(pressure<=b.load)continue;
+      if(!b.pressed){b.dx=sx;b.dz=sz;b.pressed=true}
+      // Finish bending sideways under the stride before locking the tip.
+      if(!b.hold||part>.8){b.tx=nx;b.tz=nz}
+      b.load=pressure;b.approach=x*u+z*v>0?speed:0;yielding.add(o)
     }
   }
 }
-// A pressed stem and its flower sweep a strip, from the root out to
-// the laid-down tip. Either animal can keep that strip pinned, including
-// when it stops beyond the root's contact radius or retraces its steps.
-function onStem(o,b,p,r){
-  if(p.y-waterLevel(p)>.16||p===you&&buried>.8)return false;
-  const x=p.x-o.x,z=p.z-o.z;
-  // Keep the full spread at the flower head. A heel clears the
-  // narrower base sooner when walking across the stem.
-  const length=o.h*sin(min(1.43,b.lean*b.peak));
-  const inv=1/sqrt(b.tx*b.tx+b.tz*b.tz),nx=b.tx*inv,nz=b.tz*inv;
-  const u=clip(x*nx+z*nz,0,length);
-  const width=r+b.span*(.78+.22*u/length)+.02;
-  return (x-u*nx)**2+(z-u*nz)**2<width*width
+// Reuse the animated feet, including toe roll and lift. A swinging foot
+// releases its load even if the body is still beside the fallen stalk.
+function footprints(p){
+  const mole=p===you,a=mole?acting():null,c=cos(p.a),s=sin(p.a);
+  const base=p.y-waterLevel(p),soles=[];
+  if(mole&&buried>.8)return soles;
+  for(const side of [-1,1]){
+    const f=mole?footPose(a,side):friendFoot(side);
+    const x=mole?f.x:side*.193,z=mole?f.z+.012*f.c:f.z;
+    const low=mole?f.y-max(.162*f.s,-.186*f.s):f.lift;
+    const weight=ease(1-(base+low-.018)/.09);
+    if(weight>0)soles.push({x:p.x+x*c+z*s,z:p.z+z*c-x*s,r:mole ? .17 : .19,weight})
+  }
+  return soles
+}
+function onStem(o,b,foot){
+  const x=foot.x-o.x,z=foot.z-o.z;
+  const along=x*b.nx+z*b.nz,across=z*b.nx-x*b.nz;
+  const s=sin(b.angle),c=cos(b.angle);
+  const growth=b.grows?gardenGrowth():1;
+  const length=o.h*s*(b.tips ? .85*growth : 1);
+  if(hypot(across,along-clip(along,0,length))<foot.r+.026)return true;
+  if(!b.tips||!growth)return false;
+  // Project the head and branches in their current pose, never the
+  // entire upright spread along the full length of the flattened stem.
+  for(const [u,y,v,r] of b.tips){
+    const tip=(y*s+(u*b.nx+v*b.nz)*c)*growth;
+    if(hypot(along-tip,across-(v*b.nx-u*b.nz)*growth)<foot.r+r*growth)return true
+  }
+  return false
 }
 function sway(dt,px,pz,mx,mz){
-  brushPast(you,px,pz,.52);brushPast(mate,mx,mz,.62);
+  const paws=footprints(you),otherPaws=footprints(mate);
+  brushPast(you,px,pz,.42,paws);brushPast(mate,mx,mz,.51,otherPaws);
+  const soles=paws.concat(otherPaws);
   for(const o of yielding){
     const b=o.spring;
-    // Keep the strongest bend through contact and a short unloading
-    // interval. A light brush at the very edge still springs back freely.
-    b.peak=max(b.peak,b.load);
-    if(b.peak>.16&&(onStem(o,b,you,.52)||onStem(o,b,mate,.62)))b.hold=.032;
-    else b.hold=max(0,b.hold-dt);
-    if(b.hold)b.load=b.peak;
-    else{
-      b.peak=b.load;
-      if(!b.load)b.pressed=false
-    }
-    // Distinguish the departing heel from a fresh push. There may
-    // still be a small load from the outer leaves as the stem rises.
+    // A passing touch can always relax. Only a laid-down stalk can be
+    // pinned. Test the actual pose, not the largest past displacement.
+    const pinned=b.flat>.86&&soles.some(f=>f.weight>.52&&onStem(o,b,f));
+    b.hold=pinned ? .012 : max(0,b.hold-dt);
+    if(b.hold)b.load=1;
+    if(!b.load)b.pressed=false;
     const pressing=b.hold>0||(b.load>0&&b.load>=hypot(b.x,b.z));
-    const k=b.k*(pressing?2.45:1.12),damping=pressing?.93:.58;
+    // A quicker approach stiffens the response after contact. Keep
+    // the same spring on release, even when the walker runs away.
+    const rate=3.5+clip((b.approach/max(dt,.00001)-.50)*1.95,0,6);
+    const k=b.k*(b.hold?3.5:pressing?rate:1.12),damping=pressing?.91:.58;
     // Exact damped spring step with a gently underdamped release.
     const a=k*damping,w=sqrt(k*k-a*a),decay=Math.exp(-a*dt);
     const c=decay*cos(w*dt),s=decay*sin(w*dt)/w;
@@ -594,8 +664,7 @@ function bluebells(variant,near){
     tube([0,i*.176,0],[0,(i+1)*.176,0],.021-i*.0014,.021-(i+1)*.0014,0x274636)
   }
   for(let i=0;i<3;i++){
-    const b=2.4*i+.31*variant,v=.79-.126*i+.054*sin(variant*5+i),dx=sin(b),dz=cos(b);
-    const x=dx*(.36+.029*variant),z=dz*(.36+.029*variant),y=v+.17;
+    const {b,x,z,v}=bellBranch(variant,i),y=v+.17;
     const stem=[];
     for(let k=0;k<=7;k++){
       const s=k/7;
@@ -1071,7 +1140,7 @@ function drawStill(){
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
     const near=project(o.x,0,o.z)[2]*F>59;
-    const variant=floor(4*o.a/TAU);
+    const variant=bellVariant(o);
     stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12)
   }
   for(const o of ferns)if(o.flex||visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
@@ -1135,7 +1204,7 @@ function drawField(){
   edge=1;
   if(act!=='pour'){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
   edge=2;
-  let growth=wet<0?0:clip((t-wet)*.9);
+  const growth=gardenGrowth();
   for(const o of garden)flowering(o,growth);
   bendRig(fruit);
   for(let i=0;i<8;i++){

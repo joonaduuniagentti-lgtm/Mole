@@ -492,23 +492,27 @@ function features(a){
     [.023,.073,.072,.497],[.047,.072,.067,.513],[.059,.057,.049,.52],[.063,0,0,.523]],0xdd321d,22,null,.055)
 }
 
-function feet(a){
+function footPose(a,side){
   const m=motion,length=strideLength(m.run)*m.span;
   // One cycle per pair of steps. During contact the foot travels back at ground speed.
   const contact=.47-.144*m.run;
+  const phase=(m.phase/TAU+(side>0?.5:0))%1;
+  const u=clip((phase-contact*.5)/(1-contact));
+  const arc=sin(PI*u),pass=arc*arc;
+  const stride=2*length*(ease(u)-phase);
+  const kick=side*a.air;
+  const x=side*(.174+.026*pass*a.walk+.036*a.air);
+  const z=.057+stride*a.walk+.327*kick;
+  // Roll onto the toes, tuck under the hip, then show the sole before landing.
+  const tip=a.walk*(-.97*pulse(u,0,.135,.19,.53)+.46*pulse(u,.39,.66,.81,1))+.56*kick;
+  const c=cos(tip),s=sin(tip);
+  const recover=4*m.pace*(1-m.pace)*ease(abs(stride)/.33)*(1-a.air);
+  const y=.003+(.135+.049*m.run)*pass*a.walk+max(.162*s,-.186*s)+.058*recover+a.air*(.084-.058*side);
+  return {x,y,z,c,s,pass}
+}
+function feet(a){
   for(let side of [-1,1]){
-    const phase=(m.phase/TAU+(side>0?.5:0))%1;
-    const u=clip((phase-contact*.5)/(1-contact));
-    const arc=sin(PI*u),pass=arc*arc;
-    const stride=2*length*(ease(u)-phase);
-    const kick=side*a.air;
-    const x=side*(.174+.026*pass*a.walk+.036*a.air);
-    const z=.057+stride*a.walk+.327*kick;
-    // Roll onto the toes, tuck under the hip, then show the sole before landing.
-    const tip=a.walk*(-.97*pulse(u,0,.135,.19,.53)+.46*pulse(u,.39,.66,.81,1))+.56*kick;
-    const c=cos(tip),s=sin(tip);
-    const recover=4*m.pace*(1-m.pace)*ease(abs(stride)/.33)*(1-a.air);
-    const y=.003+(.135+.049*m.run)*pass*a.walk+max(.162*s,-.186*s)+.058*recover+a.air*(.084-.058*side);
+    const {x,y,z,c,s,pass}=footPose(a,side);
     const local=(X,Y,Z)=>[x+X,y+c*Y+s*Z,z+c*Z-s*Y];
     const hip=[side*.171,.327+a.lift,.008];
     const ankle=local(0,.145,-.057),knee=[side*.193,.229+.104*pass*a.walk+a.lift,.56*z+.083*pass*a.walk];
