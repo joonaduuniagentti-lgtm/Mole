@@ -309,9 +309,13 @@ function brushPast(walker,prevX,prevZ,radius){
 function onStem(o,b,p,r){
   if(p.y-waterLevel(p)>.16||p===you&&buried>.8)return false;
   const x=p.x-o.x,z=p.z-o.z;
-  const u=clip(x*b.dx+z*b.dz,0,o.h*sin(min(1.43,b.lean*b.peak)));
-  const width=r+b.span+.10;
-  return (x-u*b.dx)**2+(z-u*b.dz)**2<width*width
+  // Keep the full spread at the flower head. A heel clears the
+  // narrower base sooner when walking across the stem.
+  const length=o.h*sin(min(1.43,b.lean*b.peak));
+  const inv=1/sqrt(b.dx*b.dx+b.dz*b.dz),nx=b.dx*inv,nz=b.dz*inv;
+  const u=clip(x*nx+z*nz,0,length);
+  const width=r+b.span*(.78+.22*u/length)+.02;
+  return (x-u*nx)**2+(z-u*nz)**2<width*width
 }
 function sway(dt,px,pz,mx,mz){
   brushPast(you,px,pz,.52);brushPast(mate,mx,mz,.62);
@@ -320,14 +324,17 @@ function sway(dt,px,pz,mx,mz){
     // Keep the strongest bend through contact and a short unloading
     // interval. A light brush at the very edge still springs back freely.
     b.peak=max(b.peak,b.load);
-    if(b.peak>.16&&(onStem(o,b,you,.52)||onStem(o,b,mate,.62)))b.hold=.11;
+    if(b.peak>.16&&(onStem(o,b,you,.52)||onStem(o,b,mate,.62)))b.hold=.032;
     else b.hold=max(0,b.hold-dt);
     if(b.hold)b.load=b.peak;
     else{
       b.peak=b.load;
       if(!b.load)b.pressed=false
     }
-    const k=b.k*(b.load?2.45:1),damping=b.load?.93:.61;
+    // Distinguish the departing heel from a fresh push. There may
+    // still be a small load from the outer leaves as the stem rises.
+    const pressing=b.hold>0||(b.load>0&&b.load>=hypot(b.x,b.z));
+    const k=b.k*(pressing?2.45:1.12),damping=pressing?.93:.58;
     // Exact damped spring step with a gently underdamped release.
     const a=k*damping,w=sqrt(k*k-a*a),decay=Math.exp(-a*dt);
     const c=decay*cos(w*dt),s=decay*sin(w*dt)/w;
@@ -353,7 +360,7 @@ function sway(dt,px,pz,mx,mz){
       // Even at full lean a side stem pointing against the bend can
       // stand almost upright. Let the whole fan settle under deep pressure.
       b.weight=ease(magnitude/.24);
-      b.fold=3.6*ease((magnitude-.46)/.51)/o.h
+      b.fold=3.6*clip(magnitude)**4/o.h
     }
   }
 }
