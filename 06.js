@@ -454,6 +454,11 @@ function sway(dt,px,pz,mx,mz){
 function bentPoint(o,x,y,z){
   const b=o.flex;
   if(y<=0)return project(x,y,z);
+  if(o.bush){
+    // Slide the leafy top to the side without rolling the base out of the soil.
+    const slide=y*sin(b.angle);
+    return project(x+b.nx*slide,y*cos(b.angle),z+b.nz*slide)
+  }
   if(o.bloom!==undefined){
     const sink=b.angle*o.h;
     return project(x+b.nx*sink,max(.002,y-sink*.27),z+b.nz*sink)
@@ -1023,7 +1028,7 @@ function prepareBushes(){
     // Separate streams keep the other two patterns stable if one changes.
     const next=rand([8472,1777774056,1884712566][band]);
     const offset=band*170+5;
-    const [base,light,ink]=[[0x779443,0xe7e961,0x77bb56],[0x163f2f,0x649653,0x13341f],
+    const [base,light,ink]=[[0x9ca847,0xffeb61,0x89c154],[0x163f2f,0x649653,0x13341f],
       [0x34582b,0x8f9e48,0xc45c28]][band].map(color);
     for(let y=-3;y<=163;y++)for(let x=0;x<512;x++){
       const glow=.58+.34*cos(y*PI/160)+.36*cloud(x/32,y/32)+.21*grain(x/8,y/8)+.11*(next()-.5);
@@ -1087,11 +1092,10 @@ function stampFoliage(shape,o){
   const c=cos(o.a),s=sin(o.a),r=o.h;
   let dx=(camX-o.x)/r,dz=(camZ-o.z)/r,ey=camY/r;
   if(o.flex){
-    // Undo the dome's bend for the eye direction. The tips themselves
-    // use exactly the same bend and depth test as the rest of the bush.
-    const {nx,nz,angle}=o.flex,u=dx*nx+dz*nz;
-    const shift=-ey*sin(angle)-u*(1-cos(angle));
-    dx+=shift*nx;dz+=shift*nz;ey=ey*cos(angle)+u*sin(angle)
+    // Invert the same shear used by bentPoint for the leafy dome.
+    const {nx,nz,angle}=o.flex;
+    ey/=cos(angle);
+    dx-=nx*ey*sin(angle);dz-=nz*ey*sin(angle)
   }
   const ex=dx*c-dz*s,ez=dz*c+dx*s;
   for(const leaf of shape.fringe){
@@ -1102,7 +1106,7 @@ function stampFoliage(shape,o){
     // dark tips out gradually and spread them along the visible rim.
     if(dot*dot>=.16*d2)continue;
     const facing=dot/sqrt(d2),length=size*ease((.4-abs(facing))/.28);
-    const ink=blend(col,color(0x86bf59),.74*ease((facing-.015)/.27));
+    const ink=o.bush?col:blend(col,color(0x86bf59),.74*ease((facing-.015)/.27));
     const k=1/sqrt(d2-dot*dot);
     const tx=(ny*vz-nz*vy)*k,ty=(nz*vx-nx*vz)*k,tz=(nx*vy-ny*vx)*k;
     function tip(out,side){
@@ -1131,7 +1135,8 @@ function bushShape(kind){
       const s=sin(b),c=cos(b),u=sin(a),v=cos(a);
       const wave=.065*sin(3*a+band+2*s)+.038*sin(6*a-5*s+band);
       const r=c*(.531-.085*s+wave*c*.47+lift);
-      return vertex(r*u+.027*s,.289+(.628+lift)*s+.031*c*u+.23*c*wave,r*v*.98)
+      const height=.289+(.628+lift)*s+.031*c*u+.23*c*wave;
+      return vertex(r*u+.027*s,height*(band===0?.81:.91),r*v*.98)
     }
     let prev;
     for(let j=0;j<=M;j++){
@@ -1164,8 +1169,8 @@ function bushShape(kind){
   });
   if(band===0)bushMarks(band,(x,y,step,row,i)=>{
     const b=PI*(.5-(y-5)/160);
-    leafAnchor(shape,N,M,x/512,(b+.57)/(PI*.5+.57),b,.065*(.92+.1*sin(13*i+row)),
-      blend(color(0x398047),color(0x72b95a),.39+.32*sin(17*i+row)),.65)
+    leafAnchor(shape,N,M,x/512,(b+.57)/(PI*.5+.57),b,.052*(.92+.1*sin(13*i+row)),
+      blend(color(0xe1d549),color(0xffed62),.39+.32*sin(17*i+row)),.65)
   });
   shape.paint=bushPaint;shape.uv=new Float32Array(uv);
   return shape
@@ -1616,13 +1621,6 @@ function oldStump(){
   ball(.175,.014,.327,.16,.286,.094,0x301914,14);
   ball(.175,.014,.352,.15,.265,.09,0x190f0e,14)
 }
-function bushOpacity(o){
-  const x=o.x-you.x,z=o.z-you.z,d=x*sn+z*cs;
-  if(d<=-.47)return 1;
-  const gap=hypot(x*cs-z*sn,max(0,d-reach))-.54*o.h;
-  const height=.8+d*sp/cp-o.h;
-  return ease(max(-d/.47,(gap-.12)/.51,(height+.08)/.42))
-}
 function groveTree(o){
   if(o.bush){
     stampFoliage(bushShape(o.kind),o);
@@ -1847,8 +1845,8 @@ function drawStill(){
     }
   }
   for(const o of scrub)if(o.flex||visible(o,o.h*.65,o.h*1.1)&&!behindTrunk(o,o.h*.65,o.h*1.1)){
-    const alpha=bushOpacity(o);
-    if(alpha>=1)groveTree(o);else if(alpha>0)veiled.push(o)
+    // Bushes yield on contact and remain solid, even on the camera side.
+    groveTree(o)
   }
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
@@ -1886,8 +1884,8 @@ function staticPass(){
   depth=spareZ;depth.set(z);
   for(let i=veiled.length-1;i>=0;i--){
     const o=veiled[i];
-    glazeBark=6+i;barkWeight=Math.round(256*(o.bush?bushOpacity(o):barkOpacity(o)));
-    if(o.bush)groveTree(o);else tree(o,2)
+    glazeBark=6+i;barkWeight=Math.round(256*barkOpacity(o));
+    tree(o,2)
   }
   glazeBark=0;depth=z;
   for(let i=0;i<mesh.length;i++)if(mesh[i]>=6)mesh[i]=3

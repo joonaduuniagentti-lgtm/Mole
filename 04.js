@@ -126,6 +126,15 @@ function advanceBoom(dt,vx=0,vz=0){
   // Once a sweep catches a tangent, pay down the remaining clearance
   // at a bounded speed. Do not stall at an asymptotic contact point.
   if(abs(b.lag)>.005)desired=max(closestArm,min(desired,hard-.44));
+  // On low walks into the bushes the lens can pass through the hedgehog.
+  // Leave the orbit alone and ease the arm in until the companion is behind it.
+  const mx=mate.x-you.x,mz=mate.z-you.z,along=mx*s+mz*c;
+  if(along>closestArm-.8&&along<dist+1.6){
+    const side=abs(mx*c-mz*s),height=1.09+along*Math.tan(min(pitch,b.ceiling));
+    const weight=ease((1.36-side)/.65)*ease((hedgehogHeight+.45-height)/.52)
+      *ease((along-closestArm+.8)/1.1);
+    desired=min(desired,mix(dist,max(closestArm,along-1.23),weight))
+  }
   const pull=dist-desired;
   if(pull>=b.pull&&pull>.02)b.hold=.10;
   else b.hold=max(0,b.hold-dt);
