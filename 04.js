@@ -219,7 +219,9 @@ function viewpoint(p){
   // A soft framing margin for jumps at close zoom. Slide the image down
   // a little without moving the lens into a bough or changing its angle.
   const follow=inside?0:.24*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
-  cy=H*(inside?.633:.49+follow)
+  // A low look across the meadow includes more of the tall crowns.
+  const lift=.167*ease((.16-pitch)/.114)*ease((reach-3.85)/2);
+  cy=H*(inside?.633:.49+follow+lift)
 }
 // A trunk beyond a shortened arm cannot hide the player. Cut away
 // only an obstruction within the closest playable framing distance.
@@ -420,8 +422,8 @@ function landscape(){
       if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
         col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
       }
-      if(abs(x)<36&&abs(z)<36){
-        const shade=lightMap[(1024+floor(x*28))+((1024+floor(z*28))<<11)];
+      if(abs(x)<73&&abs(z)<73){
+        const shade=lightMap[(1024+floor(x*14))+((1024+floor(z*14))<<11)];
         if(shade)col=lerp8(col,0xff2e4214,shade)
       }
       if(fog)col=lerp8(col,0xffbed7da,(fog*256)|0);

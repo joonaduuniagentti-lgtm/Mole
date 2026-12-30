@@ -1,7 +1,7 @@
 'use strict';
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
 const R=rand(2216),leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
-const docks=[],ferns=[],bells=[],bounds=25,treeOrder=[];
+const docks=[],ferns=[],bells=[],bounds=25*sqrt(5),treeOrder=[];
 const pool={x:-.65,z:-18.5,rx:4.7,rz:3.34};
 function poolDist(x,z){
   const u=(x-pool.x)/pool.rx,v=(z-pool.z)/pool.rz;
@@ -92,8 +92,8 @@ function populate(){
   plants.push({x:home.x+.87,z:home.z+1.39,h:.32,a:2.3,n:3,col:colors[2]});
   plants.push({x:home.x-1.46,z:home.z+.89,h:.44,a:.64,n:3,col:colors[1]});
   rootClusters();
-  for(const o of trees)if(o.spruce)growFir(o);
   copses();
+  for(const o of trees)if(o.spruce)growFir(o);
   treeOrder.push(...trees);
   paintSoil();shore();plantBeds();groundLight();paths()
 }
@@ -263,7 +263,7 @@ function plantBeds(){
   fruit.h=.96;
   function bed(group,spread,rate,lean,cached=true){
     for(const o of group){
-      const cell=floor(o.x/3)+32*floor(o.z/3);
+      const cell=floor(o.x/3)+64*floor(o.z/3);
       if(!rootGrid.has(cell))rootGrid.set(cell,[]);
       rootGrid.get(cell).push(o);
       const seed=sin(21*o.x+7*o.z);
@@ -319,8 +319,8 @@ function brushPast(walker,prevX,prevZ,radius,soles){
   const u=walker.x-prevX,v=walker.z-prevZ,speed=hypot(u,v);
   const height=walker.y-waterLevel(walker),mole=walker===you;
   const cx=floor(walker.x/3),cz=floor(walker.z/3);
-  for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
-    const roots=rootGrid.get(i+32*j);
+  for(let i=cx-2;i<=cx+2;i++)for(let j=cz-2;j<=cz+2;j++){
+    const roots=rootGrid.get(i+64*j);
     if(!roots)continue;
     for(const o of roots){
       const b=o.spring,x=o.x-walker.x,z=o.z-walker.z,reach=radius+b.span*1.35+.34;
@@ -540,16 +540,16 @@ function waves(){
   }
 }
 function groundLight(){
-  lightMap=new Uint8Array(512*512);
+  lightMap=new Uint8Array(1024*1024);
   const R=rand(453);
   function dab(x,z,r,w,strength){
-    const u=x*7+256,v=z*7+256;
+    const u=x*7+512,v=z*7+512;
     r*=7;w*=7;
-    for(let j=max(0,floor(v-w));j<min(512,v+w);j++){
-      for(let i=max(0,floor(u-r));i<min(512,u+r);i++){
+    for(let j=max(0,floor(v-w));j<min(1024,v+w);j++){
+      for(let i=max(0,floor(u-r));i<min(1024,u+r);i++){
         const d=((i-u)/r)**2+((j-v)/w)**2;
         if(d>1)continue;
-        let k=i+j*512;
+        let k=i+j*1024;
         lightMap[k]=clip(lightMap[k]+strength*(1-d)**2,0,162)
       }
     }
@@ -583,9 +583,9 @@ function groundLight(){
     dab(-1.06+d*sin(a),d*cos(a),1.2+R()*2,1.3+R()*1.7,18+R()*33)
   }
   const smooth=new Uint8Array(2048*2048);
-  for(let y=0;y<2044;y++)for(let x=0;x<2044;x++){
-    let i=(x>>2)+((y>>2)<<9),s=(x&3)*.25,v=(y&3)*.25;
-    smooth[x+(y<<11)]=mix(mix(lightMap[i],lightMap[i+1],s),mix(lightMap[i+512],lightMap[i+513],s),v)
+  for(let y=0;y<2046;y++)for(let x=0;x<2046;x++){
+    let i=(x>>1)+((y>>1)<<10),s=(x&1)*.5,v=(y&1)*.5;
+    smooth[x+(y<<11)]=mix(mix(lightMap[i],lightMap[i+1],s),mix(lightMap[i+1024],lightMap[i+1025],s),v)
   }
   lightMap=smooth
 }
@@ -976,7 +976,7 @@ function copses(){
   prepareBushes();
   const next=rand(6143);
   const sites={
-    birch:[[2,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
+    birch:[[3.48,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
       [-11.25,8.5,7.3],[14.75,9.75,9.6],[19,10.25,8.2],[2.5,24.75,10]],
     pine:[[-1.96,-9.3,6.82],[-7.5,14.75,8.6],[-10.75,14.75,6.6],[17.75,-.25,7.5],
       [16.75,-7.25,7.1],[11,-15.75,6.7],[22,11.75,9],[-1.75,24.75,8.4]],
@@ -985,7 +985,7 @@ function copses(){
       [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
     stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
   };
-  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h,form] of rows){
+  function addTree(kind,x,z,h,form){
     const r=h*({birch:.029,pine:.021,maple:.044,gold:.019,stump:.46})[kind];
     const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
     if(form!==undefined)o.variant=form;
@@ -993,28 +993,107 @@ function copses(){
       o.low=h*({pine:.358,birch:.36,gold:.45,maple:.34})[kind];
       o.crown=h*(kind==='gold'?.25:.36);
       o.ceiling=[{x,z,r:o.crown,h:o.low-1.47}]
-    }
-    if(kind==='stump')o.a=atan2(-x,-z)+.17;
+    }else o.a=atan2(-x,-z)+.17;
     trees.push(o)
   }
-  // The bushes are soft. Each lobe has a root and can yield on its own.
-  function bank(x,z,h,kind,a){
+  // The old clearing, pond, props and flowers retain their world coordinates.
+  const scale={birch:3.08,pine:2.86,maple:2.63,gold:2.23,stump:1};
+  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h,form] of rows)
+    addTree(kind,x,z,h*scale[kind],form);
+
+  const pick=rand(39123),under=rand(71403);
+  // Off-centre clearings and two winding glades break the forest into stands.
+  const glades=[[31,8,11,9],[-8,-34,8,7],[-34,-7,7,9],[5,39,9,7],[32,-30,6,6]];
+  const opening=(x,z)=>glades.some(([u,v,w,h])=>((x-u)/w)**2+((z-v)/h)**2<1)||
+    abs(x-4*sin(z*.18))<1.95||abs(z-4.8*sin(x*.21)-2)<1.9;
+  const wood=(x,z)=>z<-.53*abs(x)-5?0:x<-.65*abs(z)?1:z>.8*abs(x)?2:3;
+  const mixWood=[
+    ['birch','pine','birch','gold','birch','spruce'],
+    ['spruce','old','pine','spruce','old','birch'],
+    ['maple','gold','pine','maple','old','birch'],
+    ['gold','pine','birch','maple','pine','old']
+  ];
+  // Give full-grown trees room for low branches and a passable shoulder.
+  function plant(x,z,kind,age){
+    const h=({birch:31,pine:29,maple:26,gold:17,old:38,spruce:25})[kind]*age;
+    const spread=kind==='spruce'?6.1:kind==='old'?3.4:h*.156;
+    for(const t of trees){
+      const gap=spread+(t.spruce?5.6:!t.kind?3.2:t.h*.143);
+      if((x-t.x)**2+(z-t.z)**2<max(4.5,gap)**2)return false
+    }
+    if(kind==='old')trees.push({x,z,r:.043*h,h,seed:pick()*57});
+    else if(kind==='spruce')trees.push({x,z,r:.025*h,h,turn:pick()*TAU,seed:pick()*57,spruce:true});
+    else addTree(kind,x,z,h,kind==='maple'?floor(3*pick()):undefined);
+    return true
+  }
+  for(const [x,z,kind,age] of [[-7,-26,'birch',.94],[6,-30,'birch',.8],[-17,-32,'birch',.92],
+    [-26,2,'spruce',.96],[-41,-9,'old',.91],[-34,-18,'spruce',.93],
+    [24,16,'maple',.92],[34,19,'birch',.8],[29,-3,'gold',.75],[17,33,'maple',1],
+    [-5,37,'maple',.86],[-13,31,'gold',.72]])plant(x,z,kind,age);
+  for(const [x,z] of [[-32,3],[-45,5],[-31,-21],[-29,19],[-37,28],[-47,-19],[-19,39],[37,-14],[17,-41],[13,48]])plant(x,z,'spruce',.91+.11*pick());
+  for(let i=0;i<1650;i++){
+    const a=TAU*pick(),d=sqrt(25**2+pick()*(bounds**2-25**2)),x=d*sin(a),z=d*cos(a);
+    if(opening(x,z)||d>bounds-2.85)continue;
+    const kind=mixWood[wood(x,z)][floor(6*pick())];
+    const young=i%7===0&&kind!=='old'&&kind!=='spruce';
+    plant(x,z,kind,young?.45+.15*pick():.76+.28*pick())
+  }
+  // A second uneven skyline continues past the walking limit.
+  for(let i=0;i<240;i++){
+    const a=TAU*pick(),d=bounds+3.4+pick()*14,x=d*sin(a),z=d*cos(a);
+    plant(x,z,mixWood[wood(x,z)][floor(6*pick())],.72+.35*pick())
+  }
+  for(const t of trees)if(hypot(t.x,t.z)>25.5&&hypot(t.x,t.z)<bounds+5){
+    const a=under()*TAU;
     for(let i=0;i<3;i++){
-      const d=(i===0?0:i===1?-.61:.55)*h;
-      const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.69,.54][i],kind,a:TAU*next()};
-      if(poolDist(p.x,p.z)>1.12&&trees.every(t=>length2(t,p)>t.r*1.25+p.h*.22)&&
-        shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.4)&&length2(fruit,p)>1.6)scrub.push(p)
+      const b=a+i*1.95,d=t.r*1.3+.29+under()*.57;
+      const bed=i===1?docks:ferns;
+      bed.push({x:t.x+d*sin(b),z:t.z+d*cos(b),a:b,h:.73+.66*under()})
     }
   }
-  bank(-4.9,-6.9,1.57,'lime',-.25);bank(-5.83,-5.95,1,'star',.46);
-  bank(4.44,-7.75,1.53,'berry',.28);bank(5.96,-7.4,1.01,'star',.15);
-  bank(-2.93,-10.25,1.29,'star',.54);bank(3.9,-12.85,1.32,'lime',-.21);
-  bank(-6.43,-14.14,1.33,'berry',.7);bank(-2.85,-23.36,1.54,'lime',.4);
-  bank(1,-23.75,1.37,'berry',-.54);bank(7.7,2.12,1.21,'star',1.22);
-  bank(-6.9,3.98,1.36,'berry',1.4);bank(1.48,9.31,1.18,'lime',.24);
-  for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12){
-    const a=next()*TAU;
-    bank(t.x+1.49*sin(a),t.z+1.49*cos(a),.92+next()*.72,['lime','star','berry'][floor(next()*3)],-a)
+
+  // Distinct shrubs share a low, wide silhouette. Their smaller lobes flex
+  // independently. Keep the centre line from the burrow to the pond open.
+  function bank(x,z,h,kind,a){
+    for(let i=0;i<3;i++){
+      const d=(i===0?0:i===1?-.53:.51)*h;
+      const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.70,.53][i],kind,a:TAU*next()};
+      if(poolDist(p.x,p.z)>1.24&&trees.every(t=>length2(t,p)>t.r*1.18+p.h*.23)&&
+        shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.39)&&length2(fruit,p)>2.15)scrub.push(p)
+    }
+  }
+  bank(-4.9,-6.9,3.98,'lime',-.25);bank(-6.43,-5.43,2.77,'star',.46);
+  bank(4.44,-7.75,3.76,'berry',.28);bank(6.11,-6.42,2.64,'star',.15);
+  bank(-3.55,-10.25,2.96,'star',.54);bank(4.25,-12.85,3.87,'lime',-.21);
+  bank(-7.49,-14.14,3.71,'berry',.7);bank(-3.12,-24.11,4.36,'lime',.4);
+  bank(1,-23.75,3.74,'berry',-.54);bank(8.15,2.21,3.16,'star',1.22);
+  bank(-6.9,3.98,3.46,'berry',1.4);bank(4.35,10.36,3.11,'lime',.24);
+  for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12&&hypot(t.x,t.z)<bounds+9){
+    const a=under()*TAU,d=t.r+2.25,x=t.x+d*sin(a),z=t.z+d*cos(a);
+    const h=(hypot(x,z)<24?2.9:4.7)+under()*2.49;
+    if(opening(x,z)||hypot(x,z)<10||scrub.some(p=>length2(p,{x,z})<.47*(p.h+h)))continue;
+    bank(x,z,h,['lime','star','berry'][floor(under()*3)],-a)
+  }
+  // Hand-sized flowers in drifts, with taller spikes around the light gaps.
+  const hues=[[1,5,0],[4,1,0],[3,2,1],[5,2,3,1]],field=wash(16,1907);
+  const free=(x,z)=>trees.every(t=>(t.x-x)**2+(t.z-z)**2>(1.23*t.r+.23)**2)&&
+    scrub.every(p=>(p.x-x)**2+(p.z-z)**2>(.45*p.h)**2);
+  for(let i=0;i<4800;i++){
+    const a=TAU*under(),d=sqrt(25**2+under()*(62**2-25**2)),x=d*sin(a),z=d*cos(a);
+    if(!free(x,z))continue;
+    const open=opening(x,z),patch=field(x*.17,z*.17),palette=hues[wood(x,z)];
+    const col=colors[palette[floor(under()*palette.length)]];
+    if(i<1030&&(open||patch>-.08)){
+      const n=open?6:3;
+      for(let j=0;j<n;j++){
+        const b=a+2.4*j,u=x+.68*sqrt(j)*sin(b),v=z+.68*sqrt(j)*cos(b);
+        if(j&&!free(u,v))continue;
+        if(!j&&i%4===0)bells.push({x:u,z:v,a,h:1.04+under()*.56});
+        else if(!j&&i%7===0)spires.push({x:u,z:v,a,h:1.23+under()*.53});
+        else plants.push({x:u,z:v,a:b,h:.44+under()*.67,col,n:3})
+      }
+    }else if(i%13===0)rocks.push({x,z,h:.05+under()*.13});
+    else shrubs.push({x,z,h:.10+under()*.34,a})
   }
 }
 // Three brush patterns from the clearing. Each occupies a horizontal
@@ -1199,7 +1278,7 @@ function birchWood(variant,stem){
         const p=P.map((v,k)=>v+r*(cos(angle)*normal[k]+sin(angle)*V[k]));
         // A steep heel and a drawn-out point interrupt the pale bark.
         const tilt=sin(angle-turn),dot=cos(angle-turn);
-        const width=mark?r*(.438+.07*sin(2.84*i))*max(0,dot+.245-.18*abs(tilt)+.18*tilt):0;
+        const width=mark?r*(.32+.054*sin(2.84*i))*max(0,dot+.245-.18*abs(tilt)+.18*tilt):0;
         const point=f=>vertex(p[0]+tangent[0]*f,p[1]+tangent[1]*f,p[2]+tangent[2]*f);
         lo[j]=point(-width);
         hi[j]=width?point(.76*width):lo[j];
@@ -1232,7 +1311,7 @@ function birchWood(variant,stem){
     sweep(t=>axis(t*forkHeight),t=>{
       const y=t*forkHeight;
       return .025*(1-.38*y-.49*y**5)+.009*max(0,1-23*y)-.004*t**9
-    },17,15,PI/2,16);
+    },23,21,PI/2,16);
     return
   }
   // The lower limbs sweep out from the fork and turn up into the foliage.
@@ -1655,6 +1734,7 @@ function tree(o,mode=0){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
+    if(along-o.crown>36||along+o.crown< -camY) return;
     fir(o,along,side,mode);
     return
   }
@@ -1830,7 +1910,44 @@ function mushroom(){
     ball(.408*cos(a),.812,.408*sin(a),.052,.047,.051,0xffebda,5)
   }
 }
+// Keep the full silhouette and contact animation of every bush. Only foliage
+// lying across the view of the player needs a separate foreground wash.
+const nearLeaves=[];
+let leafIDs;
+function inFront(o){
+  const x=o.x-you.x,z=o.z-you.z,d=x*sn+z*cs;
+  const r=o.h*(o.flex?1.19:.69);
+  return d+r>-.9&&d-r<reach&&abs(x*cs-z*sn)<r+2.6
+}
+function frameLeaves(){
+  const scene=pixels,zbuf=depth,ids=mesh;
+  if(!leafIDs||leafIDs.length!==W*H)leafIDs=new Uint8Array(W*H);
+  if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
+  // One front surface, even where three lobes or two banks overlap.
+  pixels=distancePaint;mesh=leafIDs;depth=spareZ;depth.fill(0);
+  for(const o of nearLeaves)groveTree(o);
+  pixels=scene;depth=zbuf;mesh=ids;
+  const focus=reach/cp,unit=focus/F;
+  for(let y=0,i=0;y<H;y++){
+    const dy=(cy-y)*unit,vertical=dy*dy*.42;
+    for(let x=0;x<W;x++,i++){
+      const q=spareZ[i];
+      if(q<=depth[i])continue;
+      const d=1/q,dx=(x-W*.5)*unit;
+      const cover=ease((focus+.56-d)/1.07);
+      const margin=ease((dx*dx+vertical-.56)/2.58);
+      let weight=mix(1,.26+.74*margin,cover)*(.18+.82*ease((d-.22)/1.84));
+      if(mesh[i]===4)weight=min(weight,.27);
+      const fog=clip((d-5.8)/14)*.54;
+      const col=fog?blend(distancePaint[i],0xffc2cbbc,fog):distancePaint[i];
+      pixels[i]=lerp8(pixels[i],col,(256*weight)|0);
+      if(weight>.75){depth[i]=q;mesh[i]=3}
+    }
+  }
+}
+
 function drawStill(){
+  nearLeaves.length=0;
   depth.fill(0);mesh.fill(0);edge=2;place();
   if(visible(home,1.8,1.36))hill();
   place();edge=2;
@@ -1845,8 +1962,8 @@ function drawStill(){
     }
   }
   for(const o of scrub)if(o.flex||visible(o,o.h*.65,o.h*1.1)&&!behindTrunk(o,o.h*.65,o.h*1.1)){
-    // Bushes yield on contact and remain solid, even on the camera side.
-    groveTree(o)
+    if(inFront(o))nearLeaves.push(o);
+    else groveTree(o)
   }
   if(visible(pool,6,2.4))riverside();
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
@@ -1948,6 +2065,7 @@ function drawField(){
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
   if(flyP[2]>0&&!night)winged();
   inkEdges();
+  if(nearLeaves.length)frameLeaves();
   finish()
 }
 
@@ -2053,6 +2171,7 @@ function paths(){
   }
   for(const o of shrooms)obstacles.push({x:o.x,z:o.z,r:.55+.47*o.h,cap:true});
   for(const o of obstacles)rim(o,nodes,o.cap?10:20);
+  indexPaths();
   mate.r=friendGap
 }
 // The input loop integrates at most 1/60 s per step. Slide on contact,
@@ -2105,33 +2224,85 @@ function clearPath(a,b,skipHome,avoidFriend=false){
   }
   return true
 }
+// Neighbouring rim samples handle tight gaps. A sparse lattice bridges long
+// stretches of meadow, so a return walk need not test every pair of trees.
+const lanes=new Map(),cellSize=4.8;
+function indexPaths(){
+  const step=cellSize/2,n=floor(bounds/step);
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
+    const x=i*step,z=j*step;
+    if(hypot(x,z)<bounds-.04&&obstacles.every(o=>(o.x-x)**2+(o.z-z)**2>(o.r+.13)**2))nodes.push({x,z})
+  }
+  nodes.forEach(({x,z},i)=>{
+    const k=floor(x/cellSize)+64*floor(z/cellSize);
+    if(!lanes.has(k))lanes.set(k,[]);
+    lanes.get(k).push(i)
+  })
+}
 function plan(start,end){
   const toHouse=end===home,avoid=start===you&&end!==mate;
   if(clearPath(start,end,toHouse,avoid))return [];
-  // A following friend can stand on a destination for a moment. Do not
-  // search the entire graph for an unreachable point while it moves off.
   if(avoid&&length2(end,mate)<friendGap-.003)return [];
-  const all=[end,...nodes];
+  const all=nodes.slice(),n=all.length;
   if(avoid)rim(mate,all,16);
-  all.push(start);
-  const n=all.length,dist=Array(n).fill(Infinity),prev=[],open=new Set(all.keys());
-  dist[n-1]=0;
-  while(open.size){
-    let u=-1,best=Infinity;
-    for(const i of open){
-      let f=dist[i]+length2(all[i],end);
-      if(f<best){u=i;best=f}
+  const last=all.push(start)-1,cost=new Float64Array(last+1).fill(Infinity);
+  const prev=new Int32Array(last+1),open=[],closed=new Uint8Array(last+1);
+  function push(i,f){
+    let k=open.length;
+    while(k){
+      const p=(k-1)>>1;
+      if(open[p].f<=f)break;
+      open[k]=open[p];k=p
     }
-    if(u<=0)break;
-    open.delete(u);
-    for(const v of open){
-      let d=dist[u]+length2(all[u],all[v]);
-      if(d<dist[v]&&clearPath(all[u],all[v],toHouse,avoid)){prev[v]=u;dist[v]=d}
-    }
+    open[k]={i,f}
   }
-  const route=[];
-  for(let i=prev[0];i<n-1;i=prev[i])route.unshift(all[i]);
-  return route
+  function pop(){
+    const i=open[0].i,v=open.pop();
+    if(open.length){
+      let k=0;
+      while(2*k+1<open.length){
+        let j=2*k+1;
+        if(j+1<open.length&&open[j+1].f<open[j].f)j++;
+        if(open[j].f>=v.f)break;
+        open[k]=open[j];k=j
+      }
+      open[k]=v
+    }
+    return i
+  }
+  cost[last]=0;push(last,0);
+  while(open.length){
+    const u=pop();
+    if(closed[u])continue;
+    closed[u]=1;
+    const a=all[u];
+    if(clearPath(a,end,toHouse,avoid)){
+      // Remove intermediate points whenever a straight stride is safe.
+      const route=[];
+      let target=end;
+      for(let i=u;i!==last;i=prev[i]){
+        if(!clearPath(all[prev[i]],target,toHouse,avoid)){
+          target=all[i];route.unshift(target)
+        }
+      }
+      return route
+    }
+    const cx=floor(a.x/cellSize),cz=floor(a.z/cellSize);
+    function relax(v){
+      if(closed[v])return;
+      const b=all[v],sq=(a.x-b.x)**2+(a.z-b.z)**2;
+      if(sq>cellSize*cellSize)return;
+      const d=cost[u]+sqrt(sq);
+      if(d>=cost[v]||!clearPath(a,b,toHouse,avoid))return;
+      cost[v]=d;prev[v]=u;push(v,d+length2(b,end))
+    }
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
+      const group=lanes.get(i+64*j);
+      if(group)for(const v of group)relax(v)
+    }
+    for(let v=n;v<last;v++)relax(v)
+  }
+  return []
 }
 function nextPoint(route,p,dest){
   while(route.length&&(length2(p,route[0])<.083||clearPath(p,route[1]||dest,dest===home,p===you&&dest!==mate)))route.shift();
@@ -2320,8 +2491,8 @@ function draw(){
   if(inside)insideFrame();else drawField();
   if(dim>.01){
     c.fillStyle='rgba(25,27,84,'+dim*(inside?.29:.46)+')';c.fillRect(0,0,W,H);
-    if(!inside)for(let i=0;i<220;i++){
-      const radius=i<80?9:10+(i*7.37)%16;
+    if(!inside)for(let i=0;i<930;i++){
+      const radius=i<80?9:i<220?10+(i*7.37)%16:sqrt(625+((i*73.71)%2500));
       const p=project(radius*sin(i*9.91+.12*sin(t)),1.12+sin(t*.72+3.3*i),radius*cos(i*9.91+.12*sin(t)));
       const ix=floor(p[0])+W*floor(p[1]);
       if(p[0]<0||p[0]>=W||p[1]<0||p[1]>=H||depth[ix]>p[2])continue;
@@ -2425,7 +2596,10 @@ canvas.addEventListener('pointermove',e=>{
     if(s.pad){
       stick=s;stick.dx=(p.x-s.x)/max(s.r,d);stick.dy=(p.y-s.y)/max(s.r,d)
     }else if(look===s&&!inside){
-      takeOrbit();recenter=null;
+      // A vertical swipe must not convert automatic trunk avoidance
+      // into a new heading for the walking stick.
+      if(p.x!==s.prev.x)takeOrbit();
+      recenter=null;
       const dx=-(p.x-s.prev.x)*4.5/max(W,H*.69);
       const dy=clip(pitch+pitchTail+(p.y-s.prev.y)*1.13/H,.046,.74)-pitch-pitchTail;
       yaw+=dx*.75;panTail+=dx*.25;
