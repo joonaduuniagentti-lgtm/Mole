@@ -135,8 +135,11 @@ const pulse=(v,a,b,c,d)=>ease((v-a)/(b-a))*ease((d-v)/(d-c));
 const motion={idle:0,gx:0,gy:-.15,turn:0,nod:0,air:0,land:2,run:0,pace:0,span:1,settle:1,heading:null,lead:0,look:0,phase:0,interest:0,tilt:0,rest:0,grin:0,
               scratch:0,sniff:0,stretch:0,blink:0,when:2.22,now:0,last:'',after:0,seed:rand(48453)};
 const strideLength=run=>.896+.261*run;
+// Ground-level contact, independent of digging and of the camera.
+const brush={gap:Infinity,duck:0,hands:0,spread:0,peek:0,emerging:0,slow:0,blocked:false,
+  soundAt:-1,touch:false,s:0,c:1,course:null};
 function perform(dt,distance){
-  const m=motion,active=act||down||you.y>.01||moving||buried>.02;
+  const m=motion,active=act||down||you.y>.01||moving||buried>.02||brush.duck>.08;
   const follow=(key,target,rate)=>{m[key]=mix(m[key],target,1-Math.exp(-dt*rate))};
   m.idle=active?0:m.idle+dt;
   m.now+=dt;
@@ -249,7 +252,18 @@ function acting(){
   const tilt=m.tilt-.085*wave+.077*watch-.042*swing;
   const toss=.014*step+.048*jiggle-.094*air+.046*breath;
   const twist=(carry?.039:.084)*step+.112*m.rest;
-  return {pick,bite,give,pour,wave,watch,nap,land,air,walk,step,swing,laugh,jiggle,snuffle,blink,bow,roll,lift,squash,joy,wow,nod,tilt,toss,twist,breath}
+  const pose={pick,bite,give,pour,wave,watch,nap,land,air,walk,step,swing,laugh,jiggle,snuffle,blink,bow,roll,lift,squash,joy,wow,nod,tilt,toss,twist,breath};
+  // Keep the walk cycle and foot contacts. The shoulders duck while the
+  // face turns back up, with a small lift as the nose clears the leaves.
+  const k=brush.duck,peek=brush.peek;
+  pose.bow+=k*(.69+.043*step)-.16*peek;
+  pose.lift+=-.112*k+.052*peek;
+  pose.squash-=.105*k;
+  pose.roll+=.043*k*swing;
+  pose.nod-=.37*k+.09*peek;
+  pose.twist+=.052*k*step;
+  pose.joy=clip(joy+.62*peek);
+  return pose
 }
 
 
@@ -741,6 +755,14 @@ function arms(a){
         const target=[top?.249:-.124,1.01+y*cos(theta)-z*sin(theta)-a.lift,.71+z*cos(theta)+y*sin(theta)];
         lead(1,target,[side*.57,top?.862:.542,.326],(top?1.356:1.49)+theta,top?.084:-.071,.025,top?1:.33,top?-1.31:PI)
       }
+    }
+    if(brush.hands>.001&&!reach){
+      // Reach before bending, then fan the palms apart. Offset the two
+      // wrists so one hand can still be holding a twig as the other lets go.
+      const k=brush.hands,fan=brush.spread,beat=side*a.step;
+      lead(k,[side*(.32+.34*fan+.025*beat),1.032+.046*side+.044*beat-.11*fan,.604-.286*fan-.042*beat-.11*brush.peek],
+        [side*.55,.735,.23],1.18+.34*fan,-side*.91,.65,.06,-side*1.21);
+      hint=pole.map((v,i)=>mix(v,[side*.92,-.72,-.31][i],k))
     }
     palm(h,side,up,grip,open,roll,twist,b,shoulder,hint)
   }

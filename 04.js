@@ -221,7 +221,7 @@ function brushTilt(p,s,c,arm){
       // Smooth the tangent so a camera pan does not snap at the rim.
       const u=min(side/r,1);
       const front=d-r*(1-.5*u*u-.12*u**4)+1.48*max(0,side-r);
-      const weight=ease((r+.96-side)/1.07)*ease((arm+.85-front)/1.4)*ease(d/.94);
+      const weight=ease((hypot(x,z)-o.h*.52-.76)/2.54)*ease((r+.96-side)/1.07)*ease((arm+.85-front)/1.4)*ease(d/.94);
       angle=max(angle,weight*atan2(y*h-.78,max(.36,front)))
     }
   }
@@ -257,6 +257,17 @@ function viewpoint(p){
       const length=reach/cos(tilt);
       reach=min(length*cos(rise),roofArm(p,sn,cs,rise,reach));
       raise=ease((rise-tilt)/.23);tilt=rise
+    }
+  }
+  // Let the thicket hide the subject. Only lift the lens itself out
+  // of foliage, without rotating to the other side of the bush.
+  if(!inside){
+    const x=p.x+sn*reach,z=p.z+cs*reach;
+    for(const o of scrub){
+      if(abs(o.x-x)>o.r+2.4||abs(o.z-z)>o.r+2.4)continue;
+      const d=hypot(o.x-x,o.z-z);
+      const lift=(o.h*.88-.66)*ease((o.h*.52+2.75-d)/2.75);
+      if(lift>0)tilt=max(tilt,atan2(lift,reach))
     }
   }
   cp=cos(tilt);sp=sin(tilt);
