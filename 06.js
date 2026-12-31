@@ -109,9 +109,8 @@ function populate(){
   plants.push({x:home.x-1.46,z:home.z+.89,h:.44,a:.64,n:3,col:colors[1]});
   rootClusters();
   copses();
-  for(const o of trees)if(o.spruce)growFir(o);
   treeOrder.push(...trees);
-  paintSoil();shore();plantBeds();groundLight();paths()
+  paintSoil();shore();clearUnderstory();plantBeds();groundLight();paths()
 }
 // Lay out small drifts with distinct heights and shared hues. Preserve open
 // ground in the clearing and on the approaches to the can and berry bush.
@@ -189,7 +188,7 @@ function rootClusters(){
     for(let i=0;i<7;i++){
       const a=tree.seed+(i+.5)*TAU/7;
       const cluster=group.map((h,k)=>{
-        const b=a+[0,.30,-.29][k],d=tree.r*1.22+[.36,.29,.19][k];
+        const b=a+[0,.215,-.205][k],d=tree.r*1.54+[.69,.44,.38][k];
         return {x:tree.x+d*sin(b),z:tree.z+d*cos(b),h}
       });
       let score=1-abs(cos(a-facing)-.48);
@@ -1054,16 +1053,21 @@ function copses(){
     }
   }
 
+  for(const o of trees)if(o.spruce)growFir(o);
   // Distinct shrubs share a low, wide silhouette. Their smaller lobes flex
   // slightly at the edge. Keep the centre line from the burrow to the pond open.
-  const bushAngle=rand(1441578189);
+  const bushAngle=rand(1441578189),banks=[],sitesForBrush=[];
   function bank(x,z,h,kind,a){
+    // Retain the original seed sites for the surrounding flower drifts.
+    // The full leafy outline is fitted after the meadow has been seeded.
+    const start=sitesForBrush.length;
     for(let i=0;i<3;i++){
       const d=(i===0?0:i===1?-.53:.51)*h;
       const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.70,.53][i],kind,a:TAU*bushAngle()};
       if(poolDist(p.x,p.z)>1.24&&trees.every(t=>length2(t,p)>t.r*1.18+p.h*.23)&&
-        shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.39)&&length2(fruit,p)>2.15)scrub.push(p)
+        shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.39)&&length2(fruit,p)>2.15)sitesForBrush.push(p)
     }
+    if(sitesForBrush.length>start)banks.push(sitesForBrush.slice(start))
   }
   bank(-4.9,-6.9,3.98,'lime',-.25);bank(-6.43,-5.43,2.77,'star',.46);
   bank(4.44,-7.75,3.76,'berry',.28);bank(6.11,-6.42,2.64,'star',.15);
@@ -1074,13 +1078,13 @@ function copses(){
   for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12&&hypot(t.x,t.z)<bounds+9){
     const a=under()*TAU,d=t.r+2.25,x=t.x+d*sin(a),z=t.z+d*cos(a);
     const h=(hypot(x,z)<24?2.9:4.7)+under()*2.49;
-    if(opening(x,z)||hypot(x,z)<10||scrub.some(p=>length2(p,{x,z})<.47*(p.h+h)))continue;
+    if(opening(x,z)||hypot(x,z)<10||sitesForBrush.some(p=>length2(p,{x,z})<.47*(p.h+h)))continue;
     bank(x,z,h,['lime','star','berry'][floor(under()*3)],-a)
   }
   // Hand-sized flowers in drifts, with taller spikes around the light gaps.
   const hues=[[1,5,0],[4,1,0],[3,2,1],[5,2,3,1]],field=wash(16,1907);
   const free=(x,z)=>trees.every(t=>(t.x-x)**2+(t.z-z)**2>(1.23*t.r+.23)**2)&&
-    scrub.every(p=>(p.x-x)**2+(p.z-z)**2>(.45*p.h)**2);
+    sitesForBrush.every(p=>(p.x-x)**2+(p.z-z)**2>(.45*p.h)**2);
   const bedArea=(bounds+7)**2-25**2;
   for(let i=0;i<1.49*bedArea;i++){
     const a=TAU*under(),d=sqrt(25**2+under()*bedArea),x=d*sin(a),z=d*cos(a);
@@ -1099,7 +1103,125 @@ function copses(){
     }else if(i%13===0)rocks.push({x,z,h:.05+under()*.13});
     else shrubs.push({x,z,h:.10+under()*.34,a})
   }
+  // Move a whole bank together, including both smaller side shoots. Resolve
+  // once, before the path graph, shadow map and contact grid are built.
+  for(const bank of banks)fitBank(bank,opening)
 }
+// Reserve the flared base, including the cut stump's two separate stems.
+function footRadius(t){
+  if(t.spruce)return 1.16*t.r;
+  if(!t.kind)return 1.52*t.r+.13;
+  if(t.kind==='stump')return .85*t.h;
+  if(t.kind==='maple')return .079*t.h;
+  return 1.38*t.r
+}
+function bankRoom(p,t){
+  const gap=length2(p,t)-.65*p.h;
+  if(gap<footRadius(t)+1.23)return false;
+  if(!t.kind&&!t.spruce)return gap>2.34*t.r+.32;
+  // A low bush fits under an overhanging spray. A tall one must clear
+  // the full crown. Allow for the lifted tips when the mole pushes through.
+  const top=(p.kind==='lime'?.81:.91)*p.h+.17;
+  if(t.crown&&top>=t.low-.12&&gap<t.crown+.32)return false;
+  if(t.kind==='birch'&&top>.15*t.h&&gap<.13*t.h+.4)return false;
+  if(t.kind==='maple'&&top>.21*t.h&&gap<.24*t.h+.4)return false;
+  return true
+}
+function fitBank(bank,opening){
+  const base=bank[0],radius=hypot(base.x,base.z),outer=radius>12;
+  const nearby=trees.filter(t=>length2(base,t)<t.h*.37+base.h*1.25+11);
+  let best=Infinity,chosen;
+  // Prefer a small shift to cutting back a shrub. Vary search headings to
+  // avoid lining up the banks on the axes of the map.
+  for(let ring=0;ring<=25&&ring*.4<best;ring++){
+    const d=.4*ring;
+    for(let i=0;i<(ring?24:1);i++){
+      const a=base.a+i*TAU/24+.35*ring,x=base.x+d*sin(a),z=base.z+d*cos(a);
+      if(outer&&(opening(x,z)||hypot(x,z)<10))continue;
+      for(let scale=1;scale>.53;scale-=.09){
+        const score=d+(1-scale)*(radius<26?8:11);
+        if(score>=best)break;
+        const row=bank.map(o=>({...o,x:x+(o.x-base.x)*scale,z:z+(o.z-base.z)*scale,h:o.h*scale}));
+        if(row.some((p,j)=>hypot(p.x,p.z)>max(bounds-.34,hypot(bank[j].x,bank[j].z))||
+          !nearby.every(t=>bankRoom(p,t))||
+          poolDist(p.x,p.z)<1.24||length2(p,fruit)<max(2.15,.65*p.h+1)||
+          length2(p,home)<.65*p.h+2||length2(p,patch)<.65*p.h+1.6||
+          length2(p,mate)<.65*p.h+.8||shrooms.some(m=>length2(m,p)<.54*m.h+.65*p.h+.18)))continue;
+        if(outer&&row.some(p=>scrub.some(q=>length2(p,q)<.51*(p.h+q.h))))continue;
+        if(!outer&&row.some(p=>p.z<0&&p.z> -16&&abs(p.x)<.6*p.h+.76))continue;
+        best=score;chosen=row
+      }
+    }
+  }
+  if(chosen)scrub.push(...chosen)
+}
+// The seven tapering roots bend sideways by up to .18 (see tree()).
+// Reserve the wood itself, leaving the pockets between roots for flowers.
+function onRoot(p,t,pad){
+  const x=p.x-t.x,z=p.z-t.z;
+  for(let i=0;i<7;i++){
+    const a=i*TAU/7+t.seed,dx=sin(a),dz=cos(a),length=t.r*(1.85+.43*sin(i*8+t.seed));
+    const u=x*dx+z*dz;
+    if(u<0||u>length+pad)continue;
+    const s=clip((u-pad-.77*t.r)/(length-.77*t.r));
+    if(abs(x*dz-z*dx)<t.r*(.31-.263*s)+.18+pad)return true
+  }
+  return false
+}
+// Low wildflowers can grow between roots, but never through the bark.
+// Keep ferns by the same tree, facing the same way, where space permits.
+function clearUnderstory(){
+  // Index the final sites, so moving a bank cannot leave hidden flowers,
+  // touch targets or patches of shade inside it. Only used at startup.
+  const beds=[[ferns,1.04],[docks,.77],[bells,.67],[spires,.54],
+      [plants,.7],[shrubs,.78],[rocks,1.55]];
+  let span=0;
+  for(const [bed,width] of beds)for(const o of bed)span=max(span,width*o.h+.04);
+  const cells=new Map();
+  function cover(x,z,r,item){
+    for(let i=floor((x-r)/8);i<=floor((x+r)/8);i++){
+      for(let j=floor((z-r)/8);j<=floor((z+r)/8);j++){
+        const key=i+64*j;
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(item)
+      }
+    }
+  }
+  for(const t of trees){
+    const foot=footRadius(t),root=!t.kind&&!t.spruce?2.34*t.r:0;
+    cover(t.x,t.z,max(foot,root)+span,{t,foot,root})
+  }
+  for(const p of scrub){
+    const r=.59*p.h; // Full leaf mass, excluding the loose fringe.
+    cover(p.x,p.z,r,{p,r})
+  }
+  const at=o=>cells.get(floor(o.x/8)+64*floor(o.z/8))||[];
+  for(const [bed,width] of beds){
+    let n=0;
+    nextPlant: for(const o of bed){
+      const size=width*o.h+.04;
+      for(const {t,foot,root} of at(o)){
+        if(!t)continue;
+        const dx=o.x-t.x,dz=o.z-t.z;
+        const r=foot+size,reach=max(foot,root)+size;
+        if(dx*dx+dz*dz>=reach*reach)continue;
+        const d=hypot(dx,dz);
+        if(d<r){
+          if((bed!==ferns&&bed!==docks)||d===0)continue nextPlant;
+          const p={x:t.x+dx*r/d,z:t.z+dz*r/d};
+          if(poolDist(p.x,p.z)<1.08||shrooms.some(m=>length2(m,p)<size+.54*m.h))continue nextPlant;
+          o.x=p.x;o.z=p.z
+        }
+        if(root&&onRoot(o,t,bed===rocks?size:.09*o.h+.035))continue nextPlant
+      }
+      // Ferns may have moved to another cell while clearing a trunk.
+      for(const {p,r} of at(o))if(p&&(p.x-o.x)**2+(p.z-o.z)**2<r*r)continue nextPlant;
+      bed[n++]=o
+    }
+    bed.length=n
+  }
+}
+
 // Three brush patterns from the clearing. Each occupies a horizontal
 // strip of one shared wash, with padding above and below the poles.
 const bushBand={lime:0,star:1,berry:2};
