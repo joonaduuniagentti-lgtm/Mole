@@ -285,7 +285,7 @@ function viewpoint(p){
   // a little without moving the lens into a bough or changing its angle.
   const follow=inside?0:.24*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
   // A low look across the meadow includes more of the tall crowns.
-  const lift=.167*ease((.16-pitch)/.114)*ease((reach-3.85)/2);
+  const lift=.167*ease((.36-pitch)/.314)*ease((reach-3.85)/1.70);
   cy=H*(inside?.633:.49+follow+lift)
 }
 // A trunk beyond a shortened arm cannot hide the player. Cut away
@@ -464,7 +464,7 @@ function landscape(){
   for(let y=0;y<low;y++){
     let v=clip(floor(389+(y-horizon)*cp*cp*652/F),0,511)*2048;
     for(let x=0,i=y*W;x<W;x++,i++){
-      if(depth[i]>.04545)continue;
+      if(depth[i]>.04545&&mesh[i]<16)continue;
       distancePaint[i]=sky[v+uMap[x]];
       if(!depth[i])pixels[i]=distancePaint[i]
     }
@@ -482,7 +482,7 @@ function landscape(){
     const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
     for(let u=0,i=y*W;u<W;u++,i++,x+=incX,z+=incZ){
       const front=depth[i];
-      if(front>.04545&&front>=q-.00025)continue;
+      if(front>.04545&&front>=q-.00025&&mesh[i]<16)continue;
       let col=sampleGround(map,x*scale,z*scale,1023>>lod,10-lod);
       if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
         col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
@@ -548,7 +548,7 @@ function tri(a,b,d,col){
       continue
     }
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step){
-      if(q>depth[i]){pixels[i]=col;depth[i]=q;mesh[i]=edge}
+      if(q>depth[i]){pixels[i]=col;depth[i]=q;mesh[i]=treeInk?(treeInk+(edge===5?1:0)):edge}
     }
   }
 }
@@ -664,6 +664,13 @@ function inkEdges(bake=false,forest=false){
         pixels[i]=col;continue
       }
       if(bake)mesh[i]=3;
+      // The tree pass borrows tags 16..255 for a shared distance wash.
+      // The low bit preserves the different tint of spruce needles.
+      if(forest&&id>=16){
+        col=lerp8(col,0xffc2cbbc,id&1?110:138);
+        pixels[i]=lerp8(col,distancePaint[i],Math.round(((id-16)>>1)*256/120));
+        continue
+      }
       const d=1/q;
       if(id===5&&d<23){
         // Two scales of broken pigment along the bough, in world space.
@@ -680,8 +687,8 @@ function inkEdges(bake=false,forest=false){
       }
       const f=clip((d-5.8)/14)*(id===5?.43:.54);
       if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
-      if(d>22){
-        const wash=forest?ease((d-22)/(treeFar-22)):clip((d-22)/(propFar-22));
+      if(!forest&&d>22){
+        const wash=clip((d-22)/(propFar-22));
         col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(wash*256)|0)
       }
       pixels[i]=col
@@ -765,7 +772,7 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
         if(q<=depth[i])continue;
         // The core is solid. Discard gaps between sprays before writing depth.
         if(v>0&&v*255>q*surface[offset+((u/q)|0)])continue;
-        pixels[i]=k;depth[i]=q;mesh[i]=5
+        pixels[i]=k;depth[i]=q;mesh[i]=treeInk?treeInk+1:5
       }
       continue
     }
@@ -791,7 +798,7 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
         if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
         pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
       }else{
-        pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;mesh[i]=2
+        pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;mesh[i]=treeInk||2
       }
       depth[i]=q
     }

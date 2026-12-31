@@ -2,7 +2,13 @@
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
 const leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
 const docks=[],ferns=[],bells=[],bounds=76,treeOrder=[];
-const propFar=32,treeFar=52,shadeExtent=bounds+treeFar,shadeScale=512/shadeExtent;
+// Keep the fixed skyline and its light map independent of the viewing range.
+const propFar=32,skyline=52,shadeExtent=bounds+skyline,shadeScale=512/shadeExtent;
+const treeClear=42,treeFar=144;
+let treeInk=0;
+// Far meshes keep the same forks, whorls and painted surfaces, with fewer
+// facets around small limbs. The threshold is independent of camera yaw.
+function distant(o){return (o.x-camX)**2+(o.z-camZ)**2>60*60}
 // Let high crowns mingle at the tips. Keep full clearance around low spruce boughs.
 function hasRoom(x,z,kind,h){
   function spread(k,height){
@@ -1036,7 +1042,7 @@ function copses(){
   }
   // Fade into a looser skyline beyond the walkable edge, without a solid wall.
   for(let i=0;i<240;i++){
-    const a=TAU*pick(),d=bounds+3+pick()*(treeFar-6),x=d*sin(a),z=d*cos(a);
+    const a=TAU*pick(),d=bounds+3+pick()*(skyline-6),x=d*sin(a),z=d*cos(a);
     plant(x,z,mixWood[wood(x,z)][floor(6*pick())],.72+.35*pick())
   }
   for(const t of trees)if(hypot(t.x,t.z)>25.5&&hypot(t.x,t.z)<bounds+5){
@@ -1275,7 +1281,7 @@ function bushShape(kind,near){
 }
 // Birch study, episode 006. Each stroke is a swept, tapered 3D curve.
 // The dark chips share ring vertices with the white bark, even at the forks.
-function birchWood(variant,stem){
+function birchWood(variant,stem,far){
   const next=rand(839+variant*47);
   const hand=variant?-1:1;
   const axis=t=>[hand*(.022*t*t-.009*sin(7*t)),t,.022*t*sin(8*t+variant)];
@@ -1320,7 +1326,7 @@ function birchWood(variant,stem){
       const a=angle+twist*t;
       return [base[0]+d*sin(a),base[1]+y,base[2]+d*cos(a)]
     };
-    if(split===stem)sweep(path,t=>r*(1-.78*t),14,marks,split?PI*.49:PI*.33);
+    if(split===stem)sweep(path,t=>r*(1-.78*t),far?6:14,far?ceil(marks/2):marks,split?PI*.49:PI*.33,far?5:8);
     return path
   }
   const twin=bow(axis(.151),hand*1.42,.091,.119,.204,.405,.021,13,.12,true);
@@ -1330,7 +1336,7 @@ function birchWood(variant,stem){
     sweep(t=>axis(t*forkHeight),t=>{
       const y=t*forkHeight;
       return .025*(1-.38*y-.49*y**5)+.009*max(0,1-23*y)-.004*t**9
-    },23,21,PI/2,16);
+    },23,21,PI/2,far?8:16);
     return
   }
   // The lower limbs sweep out from the fork and turn up into the foliage.
@@ -1377,17 +1383,18 @@ function birchLeaves(variant){
   }
   return points
 }
+const birchPaint=[];
 function birch(o,along,side){
-  const key='birch'+o.variant,h=o.h,angle=o.a+2.38;
+  const far=distant(o),key='birch'+o.variant+far,h=o.h,angle=o.a+2.38;
   if(firVisible(along,side,h*.106,-.005*h,h*.65))
-    stamp(template(key+'stem',()=>birchWood(o.variant,true)),o,angle);
+    stamp(template(key+'stem',()=>birchWood(o.variant,true,far)),o,angle);
   if(!firVisible(along,side,o.crown,.29*h,h*1.18))return;
-  const limbs=template(key,()=>birchWood(o.variant,false));
+  const limbs=template(key,()=>birchWood(o.variant,false,far));
   stamp(limbs,o,angle);
   const C=cos(angle-viewYaw)*h,S=sin(angle-viewYaw)*h;
   // Branches and leaves share the depth buffer, including on the far side.
-  if(!limbs.leaves)limbs.leaves=birchLeaves(o.variant);
-  for(const p of limbs.leaves){
+  const leaves=birchPaint[o.variant]??=birchLeaves(o.variant);
+  for(const p of leaves){
     const d=along+p.x*S-p.z*C,v=p.y*h-camY,w=d*cp-v*sp;
     if(w<.125)continue;
     const q=1/w,k=F*q,mark=p.w*h*k,r=mark*p.spread;
@@ -1408,7 +1415,7 @@ function birch(o,along,side){
         if(glazeBark){
           if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
           pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
-        }else{pixels[i]=col;mesh[i]=2}
+        }else{pixels[i]=col;mesh[i]=treeInk||2}
         depth[i]=z
       }
     }
@@ -1416,7 +1423,7 @@ function birch(o,along,side){
 }
 // The ochre tree at the clearing (episode 006). Ring scars sit on the
 // bulges of the trunk, and each fork bends back into the crown.
-function mapleWood(variant,stem,uv){
+function mapleWood(variant,stem,uv,far){
   const next=rand(3451+variant),hand=variant===1?-1:1;
   const axis=y=>[variant===2?.014*sin(y*17)+.029*y:hand*(.019*sin(y*12)-.007*sin(y*22)-.038*y),y,.015*sin(15*y+variant)*sin(6*y)];
   if(stem){
@@ -1434,8 +1441,8 @@ function mapleWood(variant,stem,uv){
       return vertex(x+(r+push)*sin(a),y,z+(r+push)*cos(a))
     };
     let last;
-    const N=26;
-    for(let i=0;i<=36;i++){
+    const N=far?10:26;
+    for(let i=0;i<=36;i+=far?3:1){
       const y=-.005+i*.016,row=[];
       for(let j=0;j<=N;j++){
         const k=j%N,a=k*TAU/N+.055*sin(18*y+1.6*k)+.034*sin(36*y-k);
@@ -1450,7 +1457,7 @@ function mapleWood(variant,stem,uv){
     }
     for(const [y,a,w] of knots){
       let rim;
-      const n=12;
+      const n=far?5:12;
       for(const [scale,push,ink] of [[1.31,-.001,0],[1,.003,0xa9702b],[.68,.005,0xf3c562],[.51,.0053,0x794019],[0,.003,0x46200f]]){
         const row=[];
         for(let j=0;j<n;j++){
@@ -1473,19 +1480,20 @@ function mapleWood(variant,stem,uv){
     };
     let last;
     // Shared rings keep the elbows watertight even on the outside of a bend.
-    for(let i=0;i<=13;i++){
-      const t=i/13,p=at(t),r=width*(1-.79*t+.061*sin(13*t));
+    const steps=far?6:13,sides=far?5:9;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,p=at(t),r=width*(1-.79*t+.061*sin(13*t));
       const q=at(max(0,t-.005)),v=at(min(1,t+.005));
       const x=v[0]-q[0],y=v[1]-q[1],z=v[2]-q[2],d=hypot(x,y,z);
       const u=cos(bearing),w=-sin(bearing),l=(x*u+z*w)/d;
       const k=sqrt(1-l*l),A=(u-l*x/d)/k,B=-l*y/d/k,C=(w-l*z/d)/k;
       const row=[];
-      for(let j=0;j<=9;j++){
-        uv.push(512*j/9,320-830*t*rise+100*bearing);
-        const a=(j%9)*TAU/9,f=cos(a)*r,g=sin(a)*r/d;
+      for(let j=0;j<=sides;j++){
+        uv.push(512*j/sides,320-830*t*rise+100*bearing);
+        const a=(j%sides)*TAU/sides,f=cos(a)*r,g=sin(a)*r/d;
         row.push(vertex(p[0]+A*f+(y*C-z*B)*g,p[1]+B*f+(z*A-x*C)*g,p[2]+C*f+(x*B-y*A)*g))
       }
-      if(i)for(let j=0;j<9;j++){
+      if(i)for(let j=0;j<sides;j++){
         const m=j+1;
         const scar=(i===5||i===9)&&((j+i)%4===0);
         quad(last[j],last[m],row[m],row[j],Math.round(256*(scar?.72:.98+.081*sin(j*.7)+.075*next())))
@@ -1562,13 +1570,14 @@ function prepareMaple(){
   mapleDyes[0]=mapleWash(0);
   mapleDyes[1]=mapleWash(1)
 }
-function maplePainted(variant,part){
-  const key='maple'+variant+part;
+function maplePainted(variant,part,far){
+  const key='maple'+variant+part+far;
   if(templates.has(key))return templates.get(key);
   const uv=[],N=36,M=20;
-  const shape=template(key,()=>part?mapleWood(variant,part==='stem',uv):mapleCrown(variant,uv,N,M));
+  const shape=template(key,()=>part?mapleWood(variant,part==='stem',uv,far):mapleCrown(variant,uv,N,M));
   const dye=variant===1?1:0;
   shape.paint=part?mapleBark:mapleDyes[dye];
+  shape.closed=!part;
   if(!part)mapleFans(dye,(x,y,w,h,col,row,i)=>{
     const v=1-(y+h*.36-1)/510;
     leafAnchor(shape,N,M,x/512,v,PI*(v-.5),.033*(.94+.14*sin(17*i+row)),
@@ -1607,13 +1616,13 @@ function mapleCrown(variant,uv,N,M){
     last=row
   }
 }
-function youngTree(kind,variant,stem){
+function youngTree(kind,variant,stem,far){
   const next=rand(361+variant*797),pine=kind==='pine',gold=kind==='gold';
   const bark=pine?0x443425:0x703e1d;
   const r=pine?.02:.018;
   const dx=t=>.015*t*sin(9*t+variant),dz=t=>.02*t*sin(6*t);
   let prev;
-  if(stem)for(let i=0;i<=24;i++){
+  if(stem)for(let i=0;i<=24;i+=far?3:1){
     const t=i/25,R=r*(1-.82*t+(i===0?.34:0)),row=[];
     for(let j=0;j<12;j++){
       const a=j*TAU/12;
@@ -1640,7 +1649,7 @@ function youngTree(kind,variant,stem){
         let last=pt(t,a,0,0);
         for(let l=1;l<=4;l++){
           const u=l/4,end=pt(t,a,L*u,.105*u*u-.053*u);
-          tube(last,end,.009-.001*l,.008-.001*l,bark,5);last=end
+          tube(last,end,.009-.001*l,.008-.001*l,bark,far?3:5);last=end
         }
         for(const f of [-1,0,1]){
           const A=a+f*1.23,X=sin(A),Z=cos(A),len=f?.068:.104;
@@ -1652,7 +1661,7 @@ function youngTree(kind,variant,stem){
             quad(blade(u,0),blade(u+.038,.65*b),blade(u+.235,b),blade(u+.123,.51*b),tint(0x22513c,.73+.36*next()))
           }
           const [x,y,z]=p(1,0);
-          ball(x,y,z,.007,.011,.007,0x241d19,4)
+          ball(x,y,z,.007,.011,.007,0x241d19,far?3:4)
         }
       }
     }
@@ -1719,6 +1728,21 @@ function oldStump(){
   ball(.175,.014,.327,.16,.286,.094,0x301914,14);
   ball(.175,.014,.352,.15,.265,.09,0x190f0e,14)
 }
+// Even a stem narrower than one sample should reach the ground. Trace the
+// centres of consecutive 12-sided rings, behind their shaded front faces.
+function stemLine({screen,faces}){
+  let x,y,q;
+  for(let i=0;i<screen.length;i+=12){
+    const a=screen[i],b=screen[i+6],k=1/(a[2]+b[2]);
+    const u=(a[0]*b[2]+b[0]*a[2])*k,v=(a[1]*b[2]+b[1]*a[2])*k,w=2*a[2]*b[2]*k;
+    if(i)for(let j=max(0,ceil(v)),end=min(H,ceil(y));j<end;j++){
+      const t=(j-v)/(y-v),l=Math.round(mix(u,x,t)),z=mix(w,q,t),p=j*W+l;
+      if(l<0||l>=W||z<=depth[p])continue;
+      pixels[p]=faces[(i-12)*8+3];depth[p]=z;mesh[p]=treeInk||2
+    }
+    x=u;y=v;q=w
+  }
+}
 function groveTree(o){
   if(o.bush){
     stampFoliage(bushShape(o.kind,hypot(o.x-camX,o.z-camZ)<o.h*.6+10),o);
@@ -1726,41 +1750,87 @@ function groveTree(o){
   }
   const r=o.crown||o.h;
   const x=o.x-camX,z=o.z-camZ,along=-x*sn-z*cs,side=x*cs-z*sn;
-  if((along-r)*cp+(camY-o.h*1.18)*sp>=treeFar||!visible(o,r,o.h*1.18,Infinity)||behindTrunk(o,r,o.h*1.18))return;
+  if(!firVisible(along,side,r,-.01*o.h,o.h*1.18)||behindTrunk(o,r,o.h*1.18))return;
   if(o.kind==='birch'){birch(o,along,side);return}
+  const far=distant(o);
   if(o.kind==='maple'){
     if(firVisible(along,side,.11*o.h,-.006*o.h,.59*o.h))
-      stamp(maplePainted(o.variant,'stem'),o,o.a);
+      stamp(maplePainted(o.variant,'stem',far),o,o.a);
     if(firVisible(along,side,.25*o.h,.20*o.h,.7*o.h))
-      stamp(maplePainted(o.variant,'fork'),o,o.a);
+      stamp(maplePainted(o.variant,'fork',far),o,o.a);
     if(firVisible(along,side,r,o.low,o.h*1.18))
-      stampFoliage(maplePainted(o.variant,''),o);
+      stampFoliage(maplePainted(o.variant,'',false),o);
     return
   }
   if(o.kind==='stump'){
     stamp(template('stump',oldStump),o,o.a);
     return
   }
-  const key=o.kind+o.variant;
-  if(firVisible(along,side,o.r*2.7,0,o.h))
-    stamp(template(key+'stem',()=>youngTree(o.kind,o.variant,true)),o,o.a);
+  const key=o.kind+o.variant+far;
+  if(firVisible(along,side,o.r*2.7,0,o.h)){
+    const stem=template(key+'stem',()=>youngTree(o.kind,o.variant,true,far));
+    stamp(stem,o,o.a);
+    if(along>o.h&&o.r*F<along*3&&!glazeBark)stemLine(stem)
+  }
   if(firVisible(along,side,r,o.low,o.h*1.18))
-    stamp(template(key,()=>youngTree(o.kind,o.variant,false)),o,o.a)
+    stamp(template(key,()=>youngTree(o.kind,o.variant,false,far)),o,o.a)
 }
 
+// Broad, scalloped crowns above the old buttress roots. A shared cool green
+// wash picks up the same painted leaf strokes as the younger trees.
+let highLeaves;
+function oldCrown(variant){
+  const key='high'+variant;
+  if(templates.has(key))return templates.get(key);
+  if(!highLeaves)highLeaves=mapleDyes[0].map(p=>blend(color(0x143d34),color(0x94b65f),
+    clip(((p&255)-54)/214)));
+  const uv=[],N=28,M=14;
+  const shape=template(key,()=>{
+    let last;
+    for(let j=0;j<=M;j++){
+      const b=PI*(j/M-.5),u=sin(b),v=cos(b),row=[];
+      for(let i=0;i<=N;i++){
+        const a=i%N*TAU/N,wave=v*(.087*sin(5*a+2*u+variant)+.06*cos(7*a-4*u));
+        const r=v*(.228+.013*variant)*(1+wave-.10*u);
+        const y=.795+.215*u+.033*v*cos(a+variant)+.14*wave;
+        row.push(vertex(r*sin(a)+.019*u,y,r*cos(a)));
+        uv.push(512*i/N,1+510*(1-j/M));
+        if(i&&j)quad(last[i-1],last[i],row[i],row[i-1],Math.round(235+31*u+11*wave))
+      }
+      last=row
+    }
+  });
+  shape.closed=true;shape.paint=highLeaves;shape.uv=new Float32Array(uv);
+  return shape
+}
+function oldLimbs(variant){
+  for(let i=0;i<6;i++){
+    const a=2.4*i+variant,y=.44+.029*i,L=.13+.028*sin(3*a);
+    const bend=[L*.57*sin(a),y+.066,L*.57*cos(a)];
+    tube([0,y,0],bend,.019,.013,0x483628,7);
+    tube(bend,[L*sin(a),.75,L*cos(a)],.013,.005,0x49382b,7)
+  }
+}
 function tree(o,mode=0){
   if(o.kind){groveTree(o);return}
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
-    if((along-o.crown)*cp+(camY-h)*sp>=treeFar||along+o.crown< -camY) return;
+    if(!firVisible(along,side,o.crown,-.05,h)||behindTrunk(o,o.crown,h+.25))return;
     fir(o,along,side,mode);
     return
   }
-  if((along-r*2.7)*cp+(camY-h)*sp>=treeFar||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  // The tall, fluted trunks used to end above the old edge of the frame.
+  // Test their canopy separately: it can be in view even with the stem offscreen.
+  if(!mode&&firVisible(along,side,.32*h,.42*h,1.08*h)&&!behindTrunk(o,.32*h,1.08*h)){
+    const variant=floor(seed)%3;
+    stamp(oldCrown(variant),o,seed);
+    stamp(template('limbs'+variant,()=>oldLimbs(variant)),o,seed)
+  }
+  if(!firVisible(along,side,r*2.7,-.08,h)||behindTrunk(o,r*2.7,h))return;
   if((along-r*2.7)*sp-camY*cp>cy/F*((along+r*2.7)*cp+camY*sp))return;
   place(x,0,z);
-  const far=along>14,n=far?21:32,paint=woods[floor(seed)%woods.length];
+  const far=along>14,n=distant(o)?11:far?21:32,paint=woods[floor(seed)%woods.length];
   const mist=clip((along-8)*.026,0,.31);
   let prev;
   for(let [y,size] of [[-.08,1.31],[.39,1.18],[1.24,1.042],[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[h*.66,.58],[h,.056]]){
@@ -1885,6 +1955,11 @@ function stamp(shape,o,a=0,ink=2,scale=o.h){
     for(let i=0;i<faces.length;i+=4){
       const a=faces[i],b=faces[i+1],d=faces[i+2],ink=faces[i+3];
       if(a<count){
+        // Closed crowns never need their rear surface when viewed from outside.
+        if(shape.closed&&along>o.h){
+          const p=screen[a],q=screen[b],r=screen[d];
+          if((q[0]-p[0])*(r[1]-p[1])>=(q[1]-p[1])*(r[0]-p[0]))continue
+        }
         const shade=o.bush&&o.flex?1-.218*((screen[a][5]||0)+(screen[b][5]||0)+(screen[d][5]||0)):1;
         woodFace(screen[a],screen[b],screen[d],shade*ink/256,0,shape.paint)
       }
@@ -1919,7 +1994,8 @@ function behindTrunk(o,r,h){
   if(near<=.125)return false;
   const left=max(0,floor(W*.5+(side-r)*F/(side<r?near:far)));
   const right=min(W-1,ceil(W*.5+(side+r)*F/(side< -r?far:near)));
-  const top=max(0,floor(cy-F*((d+r)*sp+(h-camY)*cp)/((d+r)*cp+(camY-h)*sp)));
+  const peak=h>camY?d-r:d+r;
+  const top=max(0,floor(cy-F*(peak*sp+(h-camY)*cp)/(peak*cp+(camY-h)*sp)));
   const bot=min(H-1,ceil(cy-F*((d-r)*sp-camY*cp)/((d-r)*cp+camY*sp)));
   if(right<left||bot<top)return true;
   const bound=1/near;
@@ -1940,6 +2016,12 @@ function drawStill(){
   treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
   veiled.length=0;
   for(const o of treeOrder){
+    // All parts take the same wash from the foot of the tree. Turning or
+    // tilting the lens cannot cause an isolated crown to appear in the mist.
+    const d=hypot(o.x-camX,o.z-camZ);
+    if(d>=treeFar)continue;
+    const strength=min(119,floor(120*ease((d-treeClear)/(treeFar-treeClear))));
+    treeInk=strength?16+2*strength:0;
     const alpha=barkOpacity(o);
     if(alpha>=1)tree(o);
     else{
@@ -1947,6 +2029,7 @@ function drawStill(){
       if(alpha>0)veiled.push(o)
     }
   }
+  treeInk=0;
   // Wash distant trees into the horizon first. The nearer vegetation must
   // fade into that finished view without punching sky-coloured holes in it.
   landscape();inkEdges(true,true);distancePaint.set(pixels);
