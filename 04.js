@@ -473,10 +473,10 @@ function landscape(){
     const b=(cy-y)/F;
     if(sp-b*cp<=0)continue;
     const d=camY/(sp-b*cp),q=1/d,forward=(cp+b*sp)*d;
-    if(d>39&&y<low)continue;
+    if(d>treeFar&&y<low)continue;
     const incX=cs*d/F,incZ=-sn*d/F;
     let x=camX-forward*sn-W*.5*incX,z=camZ-forward*cs-W*.5*incZ;
-    const fog=clip((d-6)/20)*.51,fade=y<low?clip((d-22)/15):0;
+    const fog=clip((d-6)/20)*.51,fade=y<low?ease((d-22)/(treeFar-22)):0;
     const footprint=d*d*60/(camY*F);
     const lod=footprint<1.6?0:footprint<4?1:2;
     const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
@@ -487,8 +487,8 @@ function landscape(){
       if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
         col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
       }
-      if(abs(x)<73&&abs(z)<73){
-        const shade=lightMap[(1024+floor(x*14))+((1024+floor(z*14))<<11)];
+      if(abs(x)<shadeExtent&&abs(z)<shadeExtent){
+        const shade=lightMap[(1024+floor(x*shadeScale*2))+((1024+floor(z*shadeScale*2))<<11)];
         if(shade)col=lerp8(col,0xff2e4214,shade)
       }
       if(fog)col=lerp8(col,0xffbed7da,(fog*256)|0);
@@ -619,41 +619,49 @@ function paper(){
     fibre[x+(y<<8)]=floor(27*(R()-.5)+35*pulp(x/4,y/4)+47*bloom(x/16,y/16))
   }
 }
-function inkEdges(bake=false){
+function inkEdges(bake=false,forest=false){
   const inv=1/F;
   const offsetU=(camX+.38*camZ+.22*camY)*76,offsetV=(camY-.58*camZ+.22*camX)*76;
   const du=(cs-.38*sn)*76*inv,dv=(.58*sn+.22*cs)*76*inv;
   // Carry the distance wash to the frame boundary, including the first row.
-  const pad=bake?0:1;
-  for(let y=pad;y<H-pad;y++){
+  for(let y=0;y<H;y++){
     const v=(cy-y)*inv,forward=cp+v*sp,height=v*cp-sp;
     const u0=(.22*height-forward*(sn+.38*cs))*76-(y*W+W*.5)*du;
     const v0=(height+forward*(.58*cs-.22*sn))*76-(y*W+W*.5)*dv;
-    for(let i=y*W+pad,end=(y+1)*W-pad;i<end;i++){
+    for(let i=y*W,end=(y+1)*W;i<end;i++){
       // Skip groups of four untouched background samples in the full-size pass.
       if((i&3)===0&&i+3<end){
         const bits=meshWords[i>>>2];
-        if(bake ? bits===0 : !((bits^(bits>>>1))&0x01010101)){i+=3;continue}
+        if(bake ? bits===0 : !(((bits^(bits>>>1))&0x01010101)|(bits&0x08080808))){i+=3;continue}
       }
       const id=mesh[i];
-      if(!id||id===3||id===4||id===8)continue;
+      if(!id||id===3||id===4)continue;
       const q=depth[i];
       let col=pixels[i];
+      // Resolved hedgehog and outlined props share the meadow's fade.
+      const cel=id===1||id===8;
       if(id===1||id===12){
         const e=q*q*(id===12?.08:.094);
-        const gap=q-min(i>y*W?depth[i-1]:q,i+1<end+pad?depth[i+1]:q,
+        const gap=q-min(i>y*W?depth[i-1]:q,i+1<end?depth[i+1]:q,
           y>0?depth[i-W]:q,y+1<H?depth[i+W]:q);
         if(gap>e)col=lerp8(col,id===12?0xff392231:0xff1a131f,id===12?185:218);
         if(id===1){
           // Close the contact line at the feet and the base of grounded props.
           if(gap<=e){
-            if(mesh[i+W]!==1||mesh[i-1]!==1||mesh[i+1]!==1||mesh[i-W]!==1)
+            if(i===y*W||i+1===end||mesh[i+W]!==1||mesh[i-1]!==1||mesh[i+1]!==1||mesh[i-W]!==1)
               col=lerp8(col,0xff1a131f,183);
             else if((col&255)>157&&min(pixels[i+1]&255,pixels[i+W]&255)<136)
               col=lerp8(col,0xff241930,125)
           }
-          pixels[i]=col;continue
         }
+      }
+      if(cel){
+        if(!bake&&!inside&&q<1/22){
+          if(q<=1/propFar){
+            col=frozen.paint[i];mesh[i]=frozen.mesh[i];depth[i]=frozen.depth[i]
+          }else col=lerp8(col,frozen.paint[i],(256*(1/q-22)/(propFar-22))|0)
+        }
+        pixels[i]=col;continue
       }
       if(bake)mesh[i]=3;
       const d=1/q;
@@ -672,7 +680,10 @@ function inkEdges(bake=false){
       }
       const f=clip((d-5.8)/14)*(id===5?.43:.54);
       if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
-      if(d>22)col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(clip((d-22)/10)*256)|0);
+      if(d>22){
+        const wash=forest?ease((d-22)/(treeFar-22)):clip((d-22)/(propFar-22));
+        col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(wash*256)|0)
+      }
       pixels[i]=col
     }
   }

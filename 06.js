@@ -1,42 +1,51 @@
 'use strict';
 let trees=[],plants=[],shrooms=[],rocks=[],shrubs=[];
-const R=rand(2216),leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
-const docks=[],ferns=[],bells=[],bounds=25*sqrt(5),treeOrder=[];
+const leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf5bd29,0xee6066,0xc45c84,0x839dd8];
+const docks=[],ferns=[],bells=[],bounds=76,treeOrder=[];
+const propFar=32,treeFar=52,shadeExtent=bounds+treeFar,shadeScale=512/shadeExtent;
+// Let high crowns mingle at the tips. Keep full clearance around low spruce boughs.
+function hasRoom(x,z,kind,h){
+  function spread(k,height){
+    if(k==='old')return height*.095;
+    if(k==='spruce')return height*.265;
+    return k==='stump'?1.5:height*(k==='gold'?.175:.242)
+  }
+  if(poolDist(x,z)<1.55)return false;
+  const radius=spread(kind,h);
+  for(const t of trees){
+    const type=t.kind||(t.spruce?'spruce':'old');
+    const gap=max(kind==='stump'||type==='stump'?8.8:11.5,radius+spread(type,t.h)+.65);
+    if((x-t.x)**2+(z-t.z)**2<gap*gap)return false
+  }
+  return true
+}
 const pool={x:-.65,z:-18.5,rx:4.7,rz:3.34};
 function poolDist(x,z){
   const u=(x-pool.x)/pool.rx,v=(z-pool.z)/pool.rz;
   return u*u+v*v+.108*sin(x*1.35+z*.44)+.07*cos(z*2.7+x*.34)
 }
 function populate(){
-  const ring=[
-    [-8.85,-5.7,1.43,31],[9.963,3.905,1.31,33],[2.446,11.721,1.4,32],
-    [-9.225,4.948,1.17,30],[13.168,-7.284,1.51,33],[-7.928,10.632,1.12,26],
-    [-15.65,-0.645,1.3,25],[-13.572,-9.416,1.41,33],[-10.289,-15.874,1.14,31],
-    [13.503,-13.63,1.48,30],[16.011,-4.006,1.21,29],[16.791,5.024,1.53,34],
-    [12,13.999,1.49,32],[5.343,16.991,1.22,27],[-13.439,12.174,1.61,32]
+  // Frame the burrow with a few old trunks, leaving the pond axis open.
+  const root=rand(2216);
+  const anchors=[
+    [-9.6,-5.7,1.43,31],[11.8,.5,1.31,33],[-10.8,8.4,1.16,28],
+    [-20.8,-11.2,1.41,33],[20,-17,1.21,29]
   ];
-  for(const [x,z,r,h] of ring){
-    const a=atan2(-x,-z),seed=R()*57;
+  for(const [x,z,r,h] of anchors){
+    if(!hasRoom(x,z,'old',h))continue;
+    const a=atan2(-x,-z),seed=root()*57;
     trees.push({x,z,r,h,seed});
-    // Keep the original meadow seed independent of the new root clusters.
-    for(let i=0;i<14;i++)R();
     for(let i=0;i<6;i++){
-      const b=a+.34+i*.91,d=r*1.26+R()*.62;
-      ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+R()*.62})
+      const b=a+.34+i*.91,d=r*1.26+root()*.62;
+      ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+root()*.62})
     }
   }
-  // Off-centre groves with openings towards the pond, berries and meadow.
   const pine=rand(481);
-  // Orient the whole tree once. The spacing includes the full spread
-  // of all six sprays on every tier, checked against bark and neighbours.
   for(const [x,z,h,turn] of [
-    [-21.709,-1.326,21,1.0632],[-5.758,-11.216,23,0.0302],[-19.565,-14.476,24,-0.0836],
-    [7.04,-8.19,21,0.5797],[19.721,-12.268,21,0.3479],[5.291,-15.993,20,-0.8315],
-    [10.55,-1.37,20,-0.1084],[23.123,2.377,23,0.8961],[6.58,8.08,21,-0.7934],
-    [-2.841,8.525,22,-1.1903],[-1.054,18.497,23,0.6963],[-9.062,-0.204,21,-0.283],
-    [-19.509,8.246,24,-2.3386],[-14.555,18.971,22,-0.622],[14.426,-20.898,23,-0.9884],
-    [-12.04,-20.897,21,-2.7212],[5.061,-24.431,21,-2.4568],[10.372,20.392,23,0.309]
+    [-21.9,1.6,21,1.0632],[-7.6,-18.3,22,.0302],[7.2,-11.2,21,.5797],
+    [1,13.2,20,-1.1903],[-13,21,22,-.622]
   ]){
+    if(!hasRoom(x,z,'spruce',h))continue;
     trees.push({x,z,h,r:h*.025,turn,seed:pine()*57,spruce:true})
   }
   // A low fern at selected roots, independent of the meadow seed.
@@ -45,6 +54,7 @@ function populate(){
     const a=atan2(-o.x,-o.z)+1.55*(fernSeed()-.5),d=o.r*(1.04+fernSeed()*.28);
     ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),a,h:.52+fernSeed()*.39})
   }
+  const R=rand(2852955803); // Keep the opening flower pattern independent of the trees.
   const clear=(x,z)=>trees.every(o=>hypot(x-o.x,z-o.z)>o.r*1.33)&&hypot(x-home.x,z-home.z)>1.65;
   for(let i=0;i<86;i++){
     const a=R()*TAU,r=3.3+R()*10,x=sin(a)*r,z=cos(a)*r;
@@ -142,18 +152,6 @@ function botany(clear){
 }
 function outskirts(clear){
   const rng=rand(3682);
-  for(const [x,z,r,h] of [
-    [-19.861,-8.245,1.43,29],[20.956,-4.05,1.61,33],[-4.92,-22.25,1.47,30],
-    [8.65,-19.642,1.31,29],[-7.945,19.49,1.57,34],[16.8,14.4,1.17,25]
-  ]){
-    trees.push({x,z,r,h,seed:rng()*53})
-  }
-  for(let i=0;i<27;i++){
-    const a=TAU*(i+rng()*.42)/27,d=bounds+4.9+3.1*rng();
-    if(cos(a)<-.955||i===5||i===18)continue;
-    const x=d*sin(a),z=d*cos(a);
-    trees.push({x,z,r:1.04+1.06*rng(),h:26+11*rng(),seed:64*rng()})
-  }
   for(let i=0;i<123;i++){
     const angle=rng()*TAU,d=14.9+rng()*12.6;
     const px=sin(angle)*d,pz=cos(angle)*d;
@@ -170,11 +168,6 @@ function outskirts(clear){
     if(!clear(x,z)||poolDist(x,z)<1.09)continue;
     if(i%5===0)rocks.push({x,z,h:.035+rng()*.115});
     else shrubs.push({x,z,h:.09+rng()*.32,a})
-  }
-  for(const o of trees.slice(15)){
-    if(o.spruce)continue;
-    const a=atan2(-o.x,-o.z),d=o.r*1.52;
-    ferns.push({x:o.x+d*sin(a),z:o.z+d*cos(a),h:1.23,a})
   }
   for(let i=plants.length-1;i>=0;i--)if(poolDist(plants[i].x,plants[i].z)<1.13)plants.splice(i,1)
 }
@@ -557,8 +550,8 @@ function groundLight(){
   lightMap=new Uint8Array(1024*1024);
   const R=rand(453);
   function dab(x,z,r,w,strength){
-    const u=x*7+512,v=z*7+512;
-    r*=7;w*=7;
+    const u=x*shadeScale+512,v=z*shadeScale+512;
+    r*=shadeScale;w*=shadeScale;
     for(let j=max(0,floor(v-w));j<min(1024,v+w);j++){
       for(let i=max(0,floor(u-r));i<min(1024,u+r);i++){
         const d=((i-u)/r)**2+((j-v)/w)**2;
@@ -982,22 +975,18 @@ function fir(o,d,side,mode){
   }
 }
 
-// Fixed planting sites in the gaps between the old whorls. Do this after
-// generating the meadow so the old seed streams and flower beds stay put.
+// Preserve the landmarks first. Fill the space beyond them by woodland type.
 const scrub=[];
 function copses(){
   prepareMaple();
   prepareBushes();
   const next=rand(6143);
   const sites={
-    birch:[[3.48,-11.25,8.3],[-1.5,-24.5,9.3],[-6.25,-17.5,7.8],[-13.25,6,9.6],
-      [-11.25,8.5,7.3],[14.75,9.75,9.6],[19,10.25,8.2],[2.5,24.75,10]],
-    pine:[[-1.96,-9.3,6.82],[-7.5,14.75,8.6],[-10.75,14.75,6.6],[17.75,-.25,7.5],
-      [16.75,-7.25,7.1],[11,-15.75,6.7],[22,11.75,9],[-1.75,24.75,8.4]],
-    maple:[[-14.75,-5,9.4,0],[-7.75,23.75,8,2],[24,-6.75,7.8,1],[12.86,6.81,7.2,0],[-23.5,-8.5,7.7,1]],
-    gold:[[6.5,2.75,5.6],[-4.25,14.25,5.9],[-12,-6.75,5.8],[8.25,14.75,6.3],
-      [-18,1.75,6],[4.75,20,5.6],[-3.78,-12.8,5.5],[13.75,3.5,5.6]],
-    stump:[[5.2,-6.45,1.62],[-5.98,5.83,1.38],[11.3,9.7,1.78],[-8.75,-11.7,1.5]]
+    stump:[[11.3,9.7,1.78],[-26,-34,1.5],[24,39,1.62],[-48,16,1.38]],
+    birch:[[21.3,18.55,8.2],[5.3,-26.7,8.6]],
+    pine:[[-23.2,14.4,7.5],[10.8,25.9,7.8]],
+    maple:[[24.6,-2.3,7.8,1],[-20.2,-24.4,8,2]],
+    gold:[[-2.4,26.6,5.6]]
   };
   function addTree(kind,x,z,h,form){
     const r=h*({birch:.029,pine:.021,maple:.044,gold:.019,stump:.46})[kind];
@@ -1013,11 +1002,12 @@ function copses(){
   // The old clearing, pond, props and flowers retain their world coordinates.
   const scale={birch:3.08,pine:2.86,maple:2.63,gold:2.23,stump:1};
   for(const [kind,rows] of Object.entries(sites))for(const [x,z,h,form] of rows)
-    addTree(kind,x,z,h*scale[kind],form);
+    if(hasRoom(x,z,kind,h*scale[kind]))addTree(kind,x,z,h*scale[kind],form);
 
   const pick=rand(39123),under=rand(71403);
   // Off-centre clearings and two winding glades break the forest into stands.
-  const glades=[[31,8,11,9],[-8,-34,8,7],[-34,-7,7,9],[5,39,9,7],[32,-30,6,6]];
+  const glades=[[33,8,11,9],[-8,-34,8,7],[-34,-7,7,9],[5,39,9,7],[32,-30,6,6],
+    [-51,29,10,8],[42,43,9,13],[15,-58,11,8],[-44,-38,11,7],[60,-12,8,10]];
   const opening=(x,z)=>glades.some(([u,v,w,h])=>((x-u)/w)**2+((z-v)/h)**2<1)||
     abs(x-4*sin(z*.18))<1.95||abs(z-4.8*sin(x*.21)-2)<1.9;
   const wood=(x,z)=>z<-.53*abs(x)-5?0:x<-.65*abs(z)?1:z>.8*abs(x)?2:3;
@@ -1030,31 +1020,23 @@ function copses(){
   // Give full-grown trees room for low branches and a passable shoulder.
   function plant(x,z,kind,age){
     const h=({birch:31,pine:29,maple:26,gold:17,old:38,spruce:25})[kind]*age;
-    const spread=kind==='spruce'?6.1:kind==='old'?3.4:h*.156;
-    for(const t of trees){
-      const gap=spread+(t.spruce?5.6:!t.kind?3.2:t.h*.143);
-      if((x-t.x)**2+(z-t.z)**2<max(4.5,gap)**2)return false
-    }
+    if(!hasRoom(x,z,kind,h))return false;
     if(kind==='old')trees.push({x,z,r:.043*h,h,seed:pick()*57});
     else if(kind==='spruce')trees.push({x,z,r:.025*h,h,turn:pick()*TAU,seed:pick()*57,spruce:true});
     else addTree(kind,x,z,h,kind==='maple'?floor(3*pick()):undefined);
     return true
   }
-  for(const [x,z,kind,age] of [[-7,-26,'birch',.94],[6,-30,'birch',.8],[-17,-32,'birch',.92],
-    [-26,2,'spruce',.96],[-41,-9,'old',.91],[-34,-18,'spruce',.93],
-    [24,16,'maple',.92],[34,19,'birch',.8],[29,-3,'gold',.75],[17,33,'maple',1],
-    [-5,37,'maple',.86],[-13,31,'gold',.72]])plant(x,z,kind,age);
-  for(const [x,z] of [[-32,3],[-45,5],[-31,-21],[-29,19],[-37,28],[-47,-19],[-19,39],[37,-14],[17,-41],[13,48]])plant(x,z,'spruce',.91+.11*pick());
-  for(let i=0;i<1650;i++){
-    const a=TAU*pick(),d=sqrt(25**2+pick()*(bounds**2-25**2)),x=d*sin(a),z=d*cos(a);
-    if(opening(x,z)||d>bounds-2.85)continue;
+  // Area-uniform proposals, with the same spacing across every boundary.
+  for(let i=0;i<2600;i++){
+    const a=TAU*pick(),d=sqrt(23**2+pick()*((bounds-2.6)**2-23**2)),x=d*sin(a),z=d*cos(a);
+    if(opening(x,z))continue;
     const kind=mixWood[wood(x,z)][floor(6*pick())];
     const young=i%7===0&&kind!=='old'&&kind!=='spruce';
     plant(x,z,kind,young?.45+.15*pick():.76+.28*pick())
   }
-  // A second uneven skyline continues past the walking limit.
+  // Fade into a looser skyline beyond the walkable edge, without a solid wall.
   for(let i=0;i<240;i++){
-    const a=TAU*pick(),d=bounds+3.4+pick()*14,x=d*sin(a),z=d*cos(a);
+    const a=TAU*pick(),d=bounds+3+pick()*(treeFar-6),x=d*sin(a),z=d*cos(a);
     plant(x,z,mixWood[wood(x,z)][floor(6*pick())],.72+.35*pick())
   }
   for(const t of trees)if(hypot(t.x,t.z)>25.5&&hypot(t.x,t.z)<bounds+5){
@@ -1068,10 +1050,11 @@ function copses(){
 
   // Distinct shrubs share a low, wide silhouette. Their smaller lobes flex
   // slightly at the edge. Keep the centre line from the burrow to the pond open.
+  const bushAngle=rand(1441578189);
   function bank(x,z,h,kind,a){
     for(let i=0;i<3;i++){
       const d=(i===0?0:i===1?-.53:.51)*h;
-      const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.70,.53][i],kind,a:TAU*next()};
+      const p={bush:true,x:x+d*cos(a),z:z+d*sin(a),h:h*[1,.70,.53][i],kind,a:TAU*bushAngle()};
       if(poolDist(p.x,p.z)>1.24&&trees.every(t=>length2(t,p)>t.r*1.18+p.h*.23)&&
         shrooms.every(t=>length2(t,p)>.39*t.h+p.h*.39)&&length2(fruit,p)>2.15)scrub.push(p)
     }
@@ -1092,12 +1075,13 @@ function copses(){
   const hues=[[1,5,0],[4,1,0],[3,2,1],[5,2,3,1]],field=wash(16,1907);
   const free=(x,z)=>trees.every(t=>(t.x-x)**2+(t.z-z)**2>(1.23*t.r+.23)**2)&&
     scrub.every(p=>(p.x-x)**2+(p.z-z)**2>(.45*p.h)**2);
-  for(let i=0;i<4800;i++){
-    const a=TAU*under(),d=sqrt(25**2+under()*(62**2-25**2)),x=d*sin(a),z=d*cos(a);
+  const bedArea=(bounds+7)**2-25**2;
+  for(let i=0;i<1.49*bedArea;i++){
+    const a=TAU*under(),d=sqrt(25**2+under()*bedArea),x=d*sin(a),z=d*cos(a);
     if(!free(x,z))continue;
     const open=opening(x,z),patch=field(x*.17,z*.17),palette=hues[wood(x,z)];
     const col=colors[palette[floor(under()*palette.length)]];
-    if(i<1030&&(open||patch>-.08)){
+    if(i<.32*bedArea&&(open||patch>-.08)){
       const n=open?6:3;
       for(let j=0;j<n;j++){
         const b=a+2.4*j,u=x+.68*sqrt(j)*sin(b),v=z+.68*sqrt(j)*cos(b);
@@ -1742,7 +1726,7 @@ function groveTree(o){
   }
   const r=o.crown||o.h;
   const x=o.x-camX,z=o.z-camZ,along=-x*sn-z*cs,side=x*cs-z*sn;
-  if((along-r)*cp+(camY-o.h*1.18)*sp>=32||!visible(o,r,o.h*1.18)||behindTrunk(o,r,o.h*1.18))return;
+  if((along-r)*cp+(camY-o.h*1.18)*sp>=treeFar||!visible(o,r,o.h*1.18,Infinity)||behindTrunk(o,r,o.h*1.18))return;
   if(o.kind==='birch'){birch(o,along,side);return}
   if(o.kind==='maple'){
     if(firVisible(along,side,.11*o.h,-.006*o.h,.59*o.h))
@@ -1769,11 +1753,11 @@ function tree(o,mode=0){
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
-    if(along-o.crown>36||along+o.crown< -camY) return;
+    if((along-o.crown)*cp+(camY-h)*sp>=treeFar||along+o.crown< -camY) return;
     fir(o,along,side,mode);
     return
   }
-  if(along>35+r||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
+  if((along-r*2.7)*cp+(camY-h)*sp>=treeFar||along< -r*2.7||abs(side)>max(along,0)*W*.6/F+r*3.2)return;
   if((along-r*2.7)*sp-camY*cp>cy/F*((along+r*2.7)*cp+camY*sp))return;
   place(x,0,z);
   const far=along>14,n=far?21:32,paint=woods[floor(seed)%woods.length];
@@ -1851,10 +1835,10 @@ function fern(near){
   }
   place()
 }
-function visible(p,r,h){
+function visible(p,r,h,limit=34){
   const dx=p.x-camX,dz=p.z-camZ,d=-dx*sn-dz*cs;
   const far=(d+r)*cp+camY*sp;
-  if(d-r>34||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F||(d-r)*sp-camY*cp>cy*far/F)return false;
+  if(d-r>limit||far<.125||abs(dx*cs-dz*sn)>r+W*.5*far/F||(d-r)*sp-camY*cp>cy*far/F)return false;
   return ((d+r)*sp+(h-camY)*cp)*F>=(cy-H)*far
 }
 // Capture reusable local-space geometry once. A bed of ferns shares one mesh;
@@ -1953,8 +1937,6 @@ function mushroom(){
 }
 function drawStill(){
   depth.fill(0);mesh.fill(0);edge=2;place();
-  if(visible(home,1.8,1.36))hill();
-  place();edge=2;
   treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
   veiled.length=0;
   for(const o of treeOrder){
@@ -1965,6 +1947,12 @@ function drawStill(){
       if(alpha>0)veiled.push(o)
     }
   }
+  // Wash distant trees into the horizon first. The nearer vegetation must
+  // fade into that finished view without punching sky-coloured holes in it.
+  landscape();inkEdges(true,true);distancePaint.set(pixels);
+  place();edge=2;
+  if(visible(home,1.8,1.36))hill();
+  place();edge=2;
   for(const o of scrub)if(o.flex||visible(o,o.h*.65,o.h*1.1)&&!behindTrunk(o,o.h*.65,o.h*1.1)){
     groveTree(o)
   }
@@ -1987,7 +1975,6 @@ function drawStill(){
     const variant=floor(8*o.a/TAU);
     stamp(template('dock'+variant,()=>dock(variant)),o,o.a)
   }
-  landscape();
   // Translucent florets need this frame’s meadow under their fringe.
   for(const o of spires)if(o.flex||visible(o,.63*o.h,1.1*o.h)){bendRig(o);spire(o);rig=null}
 }
@@ -2033,15 +2020,17 @@ function drawField(){
     flowering(o)
   }
   edge=1;
-  if(act!=='pour'){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
+  if(act!=='pour'&&visible(pot,1.3,1.1)){place(pot.x,0,pot.z,-1.1);can(0,0,0,1.05);place()}
   edge=2;
   const growth=gardenGrowth();
   for(const o of garden)flowering(o,growth);
-  bendRig(fruit);
-  for(let i=0;i<8;i++){
-    const a=i*2.4;
-    leaf(fruit.x,0,fruit.z,a,.95,.18,leaves[i%4]);
-    if(i%2===0){edge=1;berry(fruit.x+.53*cos(a),.26,fruit.z+.53*sin(a),1.16);edge=2}
+  if(visible(fruit,1.4,1.3)){
+    bendRig(fruit);
+    for(let i=0;i<8;i++){
+      const a=i*2.4;
+      leaf(fruit.x,0,fruit.z,a,.95,.18,leaves[i%4]);
+      if(i%2===0){edge=1;berry(fruit.x+.53*cos(a),.26,fruit.z+.53*sin(a),1.16);edge=2}
+    }
   }
   rig=null;edge=1;
   if(act==='pour'&&elapsed>.34&&elapsed<2.1){
@@ -2066,7 +2055,7 @@ function drawField(){
   if(visible(mate,1.12,hedgehogHeight+.16))companion();
   model();
   const flyP=project(butterfly.x,butterfly.y,butterfly.z);
-  if(flyP[2]>0&&!night)winged();
+  if(flyP[2]>1/(propFar+1)&&!night)winged();
   inkEdges();
   finish()
 }
@@ -2533,6 +2522,12 @@ function update(dt){
   const by=mix(1.86+.43*sin(t*1.4)+.083*cos(t*5),1.57,near);
   for(let [k,v] of [['x',bx],['y',by],['z',bz]])butterfly[k]=mix(butterfly[k],v,dt*(near?6:1.78))
 }
+// Keep the tap halo and hints within the same depth range as the object.
+function targetPoint(item){
+  if(item.id==='fly'&&night)return null;
+  const p=project(item.p.x,(item.p.y||0)+item.h,item.p.z);
+  return p[2]>1/propFar&&p[2]<=1.4?p:null
+}
 function targetAt(u,v){
   // When the actors overlap, honour the cel visible under the pointer.
   if(!inside&&u>=0&&u<W&&v>=0&&v<H){
@@ -2544,8 +2539,9 @@ function targetAt(u,v){
   for(const item of [...targets,{p:you,id:'self',h:.88,r:.66}]){
     // A hidden mole must not steal a tap intended for the path beyond it.
     if(item.id==='self'&&brush.gap<.46)continue;
-    let p=project(item.p.x,(item.p.y||0)+item.h,item.p.z);
-    const k=F*p[2];if(k<0||k>F*1.4)continue;
+    const p=targetPoint(item);
+    if(!p)continue;
+    const k=F*p[2];
     const dy=(item.id==='self'||item.id==='mate')?.65:1;
     const d=hypot(u-p[0],(v-p[1])*dy);
     if(d<max(25,k*item.r)&&d<best){target=item.id;best=d}
@@ -2570,8 +2566,8 @@ function draw(){
   if(inside)insideFrame();else drawField();
   if(dim>.01){
     c.fillStyle='rgba(25,27,84,'+dim*(inside?.29:.46)+')';c.fillRect(0,0,W,H);
-    if(!inside)for(let i=0;i<930;i++){
-      const radius=i<80?9:i<220?10+(i*7.37)%16:sqrt(625+((i*73.71)%2500));
+    if(!inside)for(let i=0;i<220+.284*(bounds**2-625);i++){
+      const radius=i<80?9:i<220?10+(i*7.37)%16:sqrt(625+((i*73.71)%(bounds**2-625)));
       const p=project(radius*sin(i*9.91+.12*sin(t)),1.12+sin(t*.72+3.3*i),radius*cos(i*9.91+.12*sin(t)));
       const ix=floor(p[0])+W*floor(p[1]);
       if(p[0]<0||p[0]>=W||p[1]<0||p[1]>=H||depth[ix]>p[2])continue;
@@ -2588,7 +2584,7 @@ function draw(){
   }
   if(!inside&&(show||hover)){
     for(let o of targets){
-      if(!show&&hover!==o.id||o.p===patch)continue;
+      if(!show&&hover!==o.id||o.p===patch||!targetPoint(o))continue;
       const [x,y,q]=project(o.p.x,(o.p.y||0)+o.h+o.r*.83+.24+.06*sin(t*3),o.p.z);
       if(q>0&&q<1){
         ellipse(x,y,9,9,'#ffefb6','#5b3827');ellipse(x,y,3,3,'#9b5427')
