@@ -333,7 +333,7 @@ function endCel({scene,x0,x1,y0,y1},id){
 function model(){
   if(buried>.97)return;
   const a=acting(),m=motion;
-  const base=you.y-waterLevel(you)-buried*1.94;
+  const groundY=elevation(you.x,you.z),base=you.y-waterLevel(you)-buried*1.94;
   const [cx,mid,q]=project(you.x,base+.91,you.z);
   const xSpread=F*q*(act==='pour'?2.03:1.29),ySpread=F*q*(1.47+.55*ease((3.75-reach)/1.4));
   const x0=max(0,floor(cx-xSpread)),x1=min(W,ceil(cx+xSpread));
@@ -374,7 +374,11 @@ function model(){
       z=mix(z,(Z*cb+h*sb)*k,weight);
       y+=a.lift
     }
-    const d=forward+x*sa-z*ca,v=base+y-camY,w=1/(d*cp-v*sp||1e-8);
+    // Let each foot rest on its own patch of hillside. Fade back to
+    // a rigid body above the ankles and once airborne.
+    const sole=y<.29&&you.y<.24?ease((.29-y)/.21)*ease(1-you.y/.24):0;
+    const rise=sole?elevation(you.x+x*cos(you.a)+z*sin(you.a),you.z+z*cos(you.a)-x*sin(you.a)):groundY;
+    const d=forward+x*sa-z*ca,v=base+mix(groundY,rise,sole)+y-camY,w=1/(d*cp-v*sp||1e-8);
     return [px+(right+x*ca+z*sa)*mag*w,py-(d*sp+v*cp)*mag*w,w]
   };
   edge=5;feet(a);
@@ -933,7 +937,7 @@ function friendHands(a,spine,facePoint,n,face){
 }
 function companion(){
   const a=friendPose(),spine=friendSpine(a);
-  const base=mate.y-waterLevel(mate),turn=mate.a-viewYaw,A=cos(turn),B=sin(turn);
+  const groundY=elevation(mate.x,mate.z),base=groundY+mate.y-waterLevel(mate),turn=mate.a-viewYaw,A=cos(turn),B=sin(turn);
   const x=(mate.x-camX)*cs-(mate.z-camZ)*sn,z=(camX-mate.x)*sn+(camZ-mate.z)*cs;
   let left=W,right=0,top=H,bot=0;
   for(let d of [z-1.12,z+1.12])for(let y of [base-.02,base+hedgehogHeight+.16]){
@@ -945,7 +949,8 @@ function companion(){
   if(!layer)return;
   const {px,py,mag}=layer;
   const local=(u,h,v)=>{
-    const d=z+u*B-v*A,b=base+h-camY,q=1/(d*cp-b*sp||1e-8);
+    const fall=h<.3?(elevation(mate.x+u*cos(mate.a)+v*sin(mate.a),mate.z+v*cos(mate.a)-u*sin(mate.a))-groundY)*ease((.3-h)/.25):0;
+    const d=z+u*B-v*A,b=base+fall+h-camY,q=1/(d*cp-b*sp||1e-8);
     return [px+(x+u*A+v*B)*mag*q,py-(d*sp+b*cp)*mag*q,q]
   };
   rig=(u,h,v)=>local(...spine(u,h,v));
@@ -1076,7 +1081,7 @@ function hill(){
 }
 function winged(){
   const f=.24+.91*abs(cos(t*10));
-  place(butterfly.x,butterfly.y,butterfly.z,viewYaw+.3,.89);edge=1;
+  place(butterfly.x,butterfly.y+elevation(butterfly.x,butterfly.z),butterfly.z,viewYaw+.3,.89);edge=1;
   for(let i of [-1,1]){
     const u=i*cos(f),v=sin(f);
     const a=vertex(0,0,0);

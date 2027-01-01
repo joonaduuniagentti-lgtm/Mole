@@ -9,7 +9,7 @@ function tint(v,k){
 function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
-let fidelity=1,W,H,F,baseF,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.193,dist=5.1;
+let fidelity=1,W,H,F,baseF,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.188,dist=6.55;
 let meshWords;
 let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
@@ -130,7 +130,7 @@ function advanceBoom(dt,vx=0,vz=0){
   // Leave the orbit alone and ease the arm in until the companion is behind it.
   const mx=mate.x-you.x,mz=mate.z-you.z,along=mx*s+mz*c;
   if(along>closestArm-.8&&along<dist+1.6){
-    const side=abs(mx*c-mz*s),height=1.09+along*Math.tan(min(pitch,b.ceiling));
+    const side=abs(mx*c-mz*s),height=1.09+elevation(you.x,you.z)-elevation(mate.x,mate.z)+along*Math.tan(min(pitch,b.ceiling));
     const weight=ease((1.36-side)/.65)*ease((hedgehogHeight+.45-height)/.52)
       *ease((along-closestArm+.8)/1.1);
     desired=min(desired,mix(dist,max(closestArm,along-1.23),weight))
@@ -181,7 +181,7 @@ function canopyTilt(p,sn,cs,reach){
   // Fit under a canopy from below. Test the entire boom, not just its end.
   // Leave the selected inclination untouched whenever the low view fits.
   let tilt=pitch;
-  const slope=Math.tan(pitch),high=reach*slope;
+  const base=elevation(p.x,p.z),slope=Math.tan(pitch),high=base+reach*slope;
   for(const o of trees){
     if(!o.ceiling)continue;
     if(high<=o.low-1.47)continue;
@@ -195,8 +195,8 @@ function canopyTilt(p,sn,cs,reach){
       if(gap>3.5)continue;
       // The line may climb again once it has passed the crown.
       const far=min(reach,along+shape.r+.45);
-      if(far*slope<=shape.h)continue;
-      const cap=atan2(shape.h,far);
+      if(far<=0||base+far*slope<=shape.h)continue;
+      const cap=atan2(max(.02,shape.h-base),far);
       const target=mix(cap,pitch,ease((gap-.4)/3.1));
       // Round the handover where two boughs constrain the same ray.
       const band=min(.045,pitch-tilt,pitch-target);
@@ -204,12 +204,15 @@ function canopyTilt(p,sn,cs,reach){
       tilt=min(tilt,target)-(overlap>0?overlap*overlap/(4*band):0)
     }
   }
-  return tilt
+  // Several overlapping caps can round below horizontal on a crest.
+  // Keep the rise positive for the arm-length calculation below.
+  return max(.002,tilt)
 }
 // Look over the rounded shoulders of shrubs between the subject and lens.
 // Radii and heights follow the rows of the painted dome, in units of o.h.
 const shoulder=[[.6,.33],[.56,.5],[.49,.64],[.4,.75],[.29,.83],[.16,.89]];
 function brushTilt(p,s,c,arm){
+  const base=elevation(p.x,p.z);
   let angle=0;
   for(const o of scrub){
     const x=o.x-p.x,z=o.z-p.z,d=x*s+z*c,side=abs(x*c-z*s);
@@ -222,25 +225,25 @@ function brushTilt(p,s,c,arm){
       const u=min(side/r,1);
       const front=d-r*(1-.5*u*u-.12*u**4)+1.48*max(0,side-r);
       const weight=ease((hypot(x,z)-o.h*.52-.76)/2.54)*ease((r+.96-side)/1.07)*ease((arm+.85-front)/1.4)*ease(d/.94);
-      angle=max(angle,weight*atan2(y*h-.78,max(.36,front)))
+      angle=max(angle,weight*atan2(y*h-.78-base,max(.36,front)))
     }
   }
   return min(angle,1.31)
 }
 // Shorten a raised boom under overhanging boughs.
 function roofArm(p,s,c,tilt,arm){
-  const slope=Math.tan(tilt);
+  const slope=Math.tan(tilt),base=elevation(p.x,p.z);
   let length=arm;
   for(const o of trees){
-    if(!o.ceiling||o.low-1.47>=arm*slope)continue;
+    if(!o.ceiling||o.low-1.47>=base+arm*slope)continue;
     const edge=o.crown+arm+1.6;
     if((p.x-o.x)**2+(p.z-o.z)**2>edge*edge)continue;
     for(const q of o.ceiling){
-      if(q.h>=arm*slope)continue;
+      if(q.h>=base+arm*slope)continue;
       const x=q.x-p.x,z=q.z-p.z,d=x*s+z*c,side=x*c-z*s;
       const gap=hypot(side,d-clip(d,0,arm))-q.r;
-      if(gap<1.6&&d+q.r+.4>q.h/slope)
-        length=min(length,mix(q.h/slope,arm,ease((gap-.25)/1.35)))
+      if(gap<1.6&&d+q.r+.4>(q.h-base)/slope)
+        length=min(length,mix((q.h-base)/slope,arm,ease((gap-.25)/1.35)))
     }
   }
   return max(2.8*cos(tilt),length)
@@ -250,6 +253,7 @@ function viewpoint(p){
   viewYaw=yaw+(inside?0:boom.side+boom.lag);
   sn=sin(viewYaw);cs=cos(viewYaw);
   reach=inside?dist:max(closestArm,dist-boom.pull);
+  const base=inside?0:elevation(p.x,p.z);
   let raise=0,tilt=inside?pitch:min(boom.ceiling,canopyTilt(p,sn,cs,reach));
   if(!inside){
     const rise=max(boom.rise,brushTilt(p,sn,cs,reach));
@@ -266,9 +270,15 @@ function viewpoint(p){
     for(const o of scrub){
       if(abs(o.x-x)>o.r+2.4||abs(o.z-z)>o.r+2.4)continue;
       const d=hypot(o.x-x,o.z-z);
-      const lift=(o.h*.88-.66)*ease((o.h*.52+2.75-d)/2.75);
+      const lift=(o.h*.88-.66-base)*ease((o.h*.52+2.75-d)/2.75);
       if(lift>0)tilt=max(tilt,atan2(lift,reach))
     }
+  }
+  // Keep the entire boom above rising ground, even looking downhill
+  // from the far side of the crest at the lowest manual pitch.
+  if(!inside)for(let k=1;k<=10;k++){
+    const d=k*reach*.1,h=elevation(p.x+sn*d,p.z+cs*d)-base;
+    if(h>.33)tilt=max(tilt,atan2(h-.33,d))
   }
   cp=cos(tilt);sp=sin(tilt);
   // Keep a real increase in subject size as the camera moves in.
@@ -280,12 +290,12 @@ function viewpoint(p){
     const length=reach/cp;
     F=mix(F,baseF*min(1,length/(3.8+1.35*ease(((p.y||0)-.12)/1.06))),raise)
   }
-  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=1.09+reach*sp/cp;
+  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=base+1.09+reach*sp/cp;
   // A soft framing margin for jumps at close zoom. Slide the image down
   // a little without moving the lens into a bough or changing its angle.
   const follow=inside?0:.24*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
   // A low look across the meadow includes more of the tall crowns.
-  const lift=.167*ease((.36-pitch)/.314)*ease((reach-3.85)/1.70);
+  const lift=.183*ease((.39-pitch)/.344)*ease((reach-3.85)/1.70);
   cy=H*(inside?.633:.49+follow+lift)
 }
 // A trunk beyond a shortened arm cannot hide the player. Cut away
@@ -298,14 +308,44 @@ function barkOpacity(o){
   return ease((gap-.045)/.205)
 }
 function project(x,y,z){
+  return worldPoint(x,y+elevation(x,z),z)
+}
+function worldPoint(x,y,z){
   const dx=x-camX,dz=z-camZ,dy=y-camY,d=-dx*sn-dz*cs;
   const w=d*cp-dy*sp;
   const inv=1/(w||1e-8),q=F*inv;
   return [W*.5+(dx*cs-dz*sn)*q,cy-(d*sp+dy*cp)*q,inv]
 }
+function groundDepth(u,v,range){
+  const a=(u-W*.5)/F,b=(cy-v)/F;
+  const fall=sp-b*cp,dx=a*cs-(cp+b*sp)*sn,dz=-a*sn-(cp+b*sp)*cs;
+  // First intersection wins. A tap on the near brow must not land on
+  // the far bank, even when the brow is higher than the horizon.
+  // Cross x, z and diagonal grid lines in depth order. Between two
+  // crossings the height difference is linear, even at grazing angles.
+  const next=(x,v)=>abs(v)<1e-10?Infinity:((v>0?floor(x*2)+1:ceil(x*2)-1)*.5-x)/v;
+  let tx=next(camX,dx),tz=next(camZ,dz),td=next(camX-camZ,dx-dz);
+  const sx=.5/abs(dx),sz=.5/abs(dz),sd=.5/abs(dx-dz);
+  let lo=0,gap=camY-elevation(camX,camZ);
+  const end=min(fall>0?camY/fall:Infinity,range);
+  while(lo<end){
+    const hi=min(end,tx,tz,td);
+    const y=camY-fall*hi-elevation(camX+dx*hi,camZ+dz*hi);
+    if(y<=1e-9){
+      return mix(lo,hi,clip(gap/(gap-y||1e-12)))
+    }
+    if(tx===hi)tx+=sx;
+    if(tz===hi)tz+=sz;
+    if(td===hi)td+=sd;
+    lo=hi;gap=y
+  }
+  return Infinity
+}
 function groundPoint(u,v){
-  let a=(u-W*.5)/F,b=(cy-v)/F;
-  const k=camY/max(.025,sp-b*cp),d=(cp+b*sp)*k;
+  const a=(u-W*.5)/F,b=(cy-v)/F;
+  const hit=groundDepth(u,v,148);
+  const k=hit===Infinity?camY/max(.025,sp-b*cp):hit;
+  const d=(cp+b*sp)*k;
   return {x:camX+a*k*cs-d*sn,z:camZ-a*k*sn-d*cs}
 }
 let posing=false,leanSin=0,leanCos=1,tiltSin=0,tiltCos=1,pivotY=0,pivotZ=0,whole=false;
@@ -323,13 +363,13 @@ function vertex(x,y,z){
     y=mix(y,pivotY+b*tiltCos+u*tiltSin,l);
     z=mix(z,pivotZ+v*leanSin+w*leanCos,l)
   }
-  return project(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)
+  return worldPoint(ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os)
 }
 function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
   const ratio=min(window.devicePixelRatio||1,1220/w,745/h)*fidelity;
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
-  baseF=F=min(H*1.075,W*1.38);frame=c.createImageData(W,H);
+  baseF=F=min(H*1.075,W*1.23);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
   distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H);
   meshWords=new Uint32Array(mesh.buffer,0,(W*H)>>>2)
@@ -450,6 +490,91 @@ function prepare(){
   paper();ground=meadow();
   middleGrass=reducePaint(ground,512);farGrass=reducePaint(middleGrass,256)
 }
+// A half-unit lattice shared by rendering, soles and picking. The diagonal
+// from (0,0) to (1,1) is identical in the sampler and in the depth pass.
+const relief=new Float32Array(129*129),slopes=[],ridgeScreen=[];
+let reliefDepth,reliefPass=false;
+function elevation(x,z){
+  if(abs(x)>=32||abs(z)>=32)return 0;
+  const u=x*2+64,v=z*2+64,i=floor(u),j=floor(v),a=u-i,b=v-j,p=i+129*j;
+  return (1-max(a,b))*relief[p]+abs(a-b)*relief[p+(a>b?1:129)]+min(a,b)*relief[p+130]
+}
+function shapeLand(){
+  // Overlapping shoulders, with a saddle on the way to the water. Keep
+  // level pockets under established roots and a dry shelf around the pond.
+  const hills=[
+    [-13.9,-12,9.3,8.9,2.38,-.24],[-8,-10.3,6.6,5.4,.84,.17],
+    [-17.2,-4.7,6.8,7.3,1.04,-.23],[10.4,-14.5,7.8,10.6,2.48,.29],
+    [15.9,-8.6,8.3,6.8,1.6,.18],[6.1,-9.6,5.7,4.8,.72,-.12],
+    [17.6,3.8,7.8,8.7,1.38,.26],[11.3,8,7.2,6.4,1.02,-.24],
+    [5.4,16.7,10.5,8.8,2.1,-.38],[-3.4,13.3,7.5,6.2,.96,.26],
+    [-11.2,12.7,8.8,8.6,2.07,.3],[-16.1,5,7.9,6.6,1.24,.15]
+  ];
+  const roots=[...trees,...scrub].filter(o=>abs(o.x)<35&&abs(o.z)<35)
+    .map(o=>[o.x,o.z,o.bush?.67*o.h+.76:o.spruce?o.crown+.62:!o.kind?2.36*o.r+.67:footRadius(o)+.84]);
+  for(let j=0;j<=128;j++)for(let i=0;i<=128;i++){
+    const x=(i-64)*.5,z=(j-64)*.5;
+    let h=0;
+    for(const [u,v,w,d,r,lean] of hills){
+      const k=1-((x-u+lean*(z-v))/w)**2-((z-v)/d)**2;
+      if(k>0)h+=r*k*k
+    }
+    if(!h)continue;
+    let clear=min((hypot(x,z)-5.8)/3.2,(hypot((x-pool.x)*.76,z-pool.z)-4.96)/3.2);
+    for(const [u,v,r] of roots)clear=min(clear,(hypot(x-u,z-v)-r)/4.3);
+    // Keep headroom beneath the drooping spruce skirt when a long
+    // boom looks back up the east bank from under its lowest boughs.
+    const headroom=1.69+.66*ease((hypot(x-22.4,z+11.7)-13)/3.7);
+    relief[i+j*129]=min(headroom,h*ease(clear))
+  }
+  // Limit the grade at the shoulders where two hills meet or roots
+  // cut into a bank. Then round off the creases without lifting flat land.
+  for(const sign of [1,-1]){
+    for(let n=130;n<relief.length-130;n++){
+      const i=sign>0?n:relief.length-1-n;
+      if(relief[i]>0)relief[i]=min(relief[i],
+        .182+min(relief[i-sign],relief[i-sign*129]),
+        .257+min(relief[i-sign*128],relief[i-sign*130]))
+    }
+  }
+  for(let pass=0;pass<6;pass++){
+    const prev=relief.slice();
+    for(let i=130;i<prev.length-130;i++)if(prev[i]>0){
+      const mean=(prev[i-1]+prev[i+1]+prev[i-129]+prev[i+129])*.25;
+      relief[i]=min(prev[i]*1.18,mix(prev[i],mean,.77))
+    }
+  }
+  for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+    const p=i+129*j;
+    if(relief[p]+relief[p+1]+relief[p+129]+relief[p+130]===0)continue;
+    slopes.push(p);
+    for(const k of [p,p+1,p+129,p+130])if(!ridgeScreen[k])ridgeScreen[k]=[0.,0.,0.]
+  }
+  for(const bed of [plants,shrubs,rocks,bells,spires,docks,ferns,shrooms])
+    for(const o of bed)o.base=elevation(o.x,o.z)
+}
+// Use the same near-plane clipping and scan rules as the rest of the world.
+// Store only reciprocal depth. Reconstruct the two paint coordinates once
+// at the nearest surface so a hill can hide a tree, another hill, or a foot.
+function drawRelief(){
+  if(!reliefDepth||reliefDepth.length!==W*H)reliefDepth=new Float32Array(W*H);
+  else reliefDepth.fill(0);
+  if(abs(camX)>64||abs(camZ)>64)return;
+  for(let i=0;i<ridgeScreen.length;i++){
+    const p=ridgeScreen[i];
+    if(!p)continue;
+    const dx=(i%129-64)*.5-camX,dz=(floor(i/129)-64)*.5-camZ;
+    const dy=relief[i]-camY,d=-dx*sn-dz*cs,q=1/(d*cp-dy*sp||1e-8);
+    p[0]=W*.5+(dx*cs-dz*sn)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
+  }
+  reliefPass=true;
+  for(const i of slopes){
+    const a=ridgeScreen[i],b=ridgeScreen[i+1],d=ridgeScreen[i+130],e=ridgeScreen[i+129];
+    if(a[2]<0&&b[2]<0&&d[2]<0&&e[2]<0)continue;
+    tri(a,b,d,0);tri(a,d,e,0)
+  }
+  reliefPass=false
+}
 let skyColumns;
 function landscape(){
   const horizon=cy-F*sp/cp;
@@ -462,43 +587,54 @@ function landscape(){
     uMap[x]=u>=2048?4095-u:u
   }
   for(let y=0;y<low;y++){
-    let v=clip(floor(389+(y-horizon)*cp*cp*652/F),0,511)*2048;
+    // A tall phone can see above the painted strip. Fold the blank
+    // top wash back and cool it gently instead of stretching one row.
+    const row=floor(389+(y-horizon)*cp*cp*652/F);
+    const v=(row<0?abs(((-row+63)%126)-63):min(511,row))*2048;
+    const blue=row<0?floor(115*ease(-row/310)):0;
     for(let x=0,i=y*W;x<W;x++,i++){
       if(depth[i]>.04545&&mesh[i]<16)continue;
-      distancePaint[i]=sky[v+uMap[x]];
+      const paint=sky[v+uMap[x]];
+      distancePaint[i]=blue?lerp8(paint,0xffcb9174,blue):paint;
       if(!depth[i])pixels[i]=distancePaint[i]
     }
   }
+  drawRelief();
   for(let y=0;y<H;y++){
-    const b=(cy-y)/F;
-    if(sp-b*cp<=0)continue;
-    const d=camY/(sp-b*cp),q=1/d,forward=(cp+b*sp)*d;
-    if(d>treeFar&&y<low)continue;
-    const incX=cs*d/F,incZ=-sn*d/F;
-    let x=camX-forward*sn-W*.5*incX,z=camZ-forward*cs-W*.5*incZ;
-    const fog=clip((d-6)/20)*.51,fade=y<low?ease((d-22)/(treeFar-22)):0;
-    const footprint=d*d*60/(camY*F);
-    const lod=footprint<1.6?0:footprint<4?1:2;
-    const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
-    for(let u=0,i=y*W;u<W;u++,i++,x+=incX,z+=incZ){
+    const b=(cy-y)/F,fall=sp-b*cp,ray=cp+b*sp;
+    const flat=max(0,fall/camY),base=1/(flat||1e-9);
+    const incX=cs/F,incZ=-sn/F;
+    let dx=-ray*sn-W*.5*incX,dz=-ray*cs-W*.5*incZ;
+    for(let u=0,i=y*W;u<W;u++,i++,dx+=incX,dz+=incZ){
+      const q=max(flat,reliefDepth[i]);
+      if(q<1/treeFar&&y<low)continue;
       const front=depth[i];
       if(front>.04545&&front>=q-.00025&&mesh[i]<16)continue;
+      const d=q===flat?base:1/q,x=camX+dx*d,z=camZ+dz*d;
+      const footprint=d*d*60/(camY*F);
+      const lod=footprint<1.6?0:footprint<4?1:2;
+      const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
       let col=sampleGround(map,x*scale,z*scale,1023>>lod,10-lod);
+      if(abs(x)<32&&abs(z)<32){
+        const light=sunWash[(512+floor(x*16))+((512+floor(z*16))<<10)];
+        col=light<0?lerp8(col,0xff3f5b22,-light):lerp8(col,0xff9be3f1,light)
+      }
       if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
         col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
       }
       if(abs(x)<shadeExtent&&abs(z)<shadeExtent){
-        const shade=lightMap[(1024+floor(x*shadeScale*2))+((1024+floor(z*shadeScale*2))<<11)];
+        const a=1024+x*shadeScale*2,b=1024+z*shadeScale*2,u=floor(a),v=floor(b),j=u+(v<<11);
+        const shade=q<.065||u>2046||v>2046?lightMap[j]:
+          mix(mix(lightMap[j],lightMap[j+1],a-u),mix(lightMap[j+2048],lightMap[j+2049],a-u),b-v)|0;
         if(shade)col=lerp8(col,0xff2e4214,shade)
       }
+      const fog=clip((d-8)/28)*.51;
       if(fog)col=lerp8(col,0xffbed7da,(fog*256)|0);
-      if(fade)col=blend(col,distancePaint[i],fade);
+      if(y<low&&d>22)col=blend(col,distancePaint[i],ease((d-22)/(treeFar-22)));
       if(front>=q-.00025){distancePaint[i]=col;continue}
-      mesh[i]=0;
-      pixels[i]=col;depth[i]=q-.00025
+      mesh[i]=0;pixels[i]=col;depth[i]=q-.00025
     }
   }
-
 }
 // Scan conversion uses reciprocal camera depth for visibility.
 // Clip faces crossing the camera plane, preserving their projected paint coordinates.
@@ -540,6 +676,10 @@ function tri(a,b,d,col){
     const left=max(0,ceil(l)),right=min(W,ceil(r));
     if(left>=right)continue;
     const step=(j-q)/(r-l);q+=step*(left-l);
+    if(reliefPass){
+      for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step)if(q>reliefDepth[i])reliefDepth[i]=q;
+      continue
+    }
     if(glazeBark){
       for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step)if(q>depth[i]){
         if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
@@ -598,8 +738,25 @@ function stroke(path,r,col){
   for(let i=1;i<path.length;i++)tube(path[i-1],path[i],r,r,col,5)
 }
 function shade(x,z,w,d,opacity=.24){
-  const a=project(x,0,z),b=project(x+w,0,z),q=a[2];
+  const a=project(x,0,z),q=a[2];
   if(q<=0||q>1.7)return;
+  // Test the footprint against the rendered ground in world space.
+  // A screen-space oval would float off a sloping bank.
+  if(!inside&&abs(x)<28&&abs(z)<28){
+    const s=F*q*max(w,d)*1.6;
+    for(let j=max(0,floor(a[1]-s));j<=min(H-1,a[1]+s);j++){
+      const b=(cy-j)/F,ray=cp+b*sp;
+      for(let u=max(0,floor(a[0]-s));u<=min(W-1,a[0]+s);u++){
+        const i=j*W+u;
+        if(mesh[i]||!depth[i])continue;
+        const k=1/(depth[i]+.00025),l=(u-W*.5)/F;
+        const X=(camX-x+(l*cs-ray*sn)*k)/w,Z=(camZ-z-(l*sn+ray*cs)*k)/d;
+        const r=1-X*X-Z*Z;
+        if(r>0)pixels[i]=blend(pixels[i],0xff132411,opacity*ease(r))
+      }
+    }
+    return
+  }
   const size=F*q*w,ht=F*q*q*camY*d;
   if(size<1||ht<.4)return;
   for(let j=max(0,floor(a[1]-ht));j<=min(H-1,a[1]+ht);j++){
