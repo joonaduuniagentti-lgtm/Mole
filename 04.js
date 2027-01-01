@@ -18,9 +18,9 @@ function place(x=0,y=0,z=0,a=0,s=1){
 // Keep controls in the player's requested frame. Ease only the correction,
 // on simulation ticks, so extra draws and pointer picking never move the camera.
 let viewYaw=0,reach=5.1;
-const boom={rise:0,lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
+const boom={roof:Infinity,rise:0,lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
 function clearBoom(){
-  boom.rise=0;boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
+  boom.roof=Infinity;boom.rise=0;boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
 }
 // Take over the current view once at the start of a gesture. Repeated
 // pointer events must not add the obstacle correction to the user's yaw.
@@ -175,7 +175,22 @@ function advanceBoom(dt,vx=0,vz=0){
   if(limit<pitch&&limit<=b.ceiling){
     b.ceiling=limit;b.wait=.16
   }else if(b.wait>0)b.wait=max(0,b.wait-dt);
-  else b.ceiling=dampView(b.ceiling,.74,5,.52,dt)
+  else b.ceiling=dampView(b.ceiling,.74,5,.52,dt);
+
+  // A turn can put a bush under the lens and a bough above it at once.
+  // Anticipate that short passage on simulation ticks. The actual view
+  // still enforces the hard stop even if a gesture reverses direction.
+  const arm=dist-b.pull;
+  let ceiling=arm;
+  if(nearby.length&&(rate||b.rise)){
+    for(let i=0;i<=(rate?6:0);i++){
+      const time=i*.04,a=actual+rate*time,u=sin(a),v=cos(a);
+      const lift=max(brushTilt(you,u,v,arm),b.rise*Math.exp(-time*3));
+      if(!lift)continue;
+      ceiling=min(ceiling,roofArm(you,u,v,lift+min(.06,time*.55),arm)+time*5)
+    }
+  }
+  b.roof=dampView(min(b.roof,arm),ceiling,35,ceiling<b.roof?14:5,dt)
 }
 function canopyTilt(p,sn,cs,reach){
   // Fit under a canopy from below. Test the entire boom, not just its end.
@@ -241,9 +256,12 @@ function roofArm(p,s,c,tilt,arm){
     for(const q of o.ceiling){
       if(q.h>=base+arm*slope)continue;
       const x=q.x-p.x,z=q.z-p.z,d=x*s+z*c,side=x*c-z*s;
-      const gap=hypot(side,d-clip(d,0,arm))-q.r;
-      if(gap<1.6&&d+q.r+.4>(q.h-base)/slope)
-        length=min(length,mix((q.h-base)/slope,arm,ease((gap-.25)/1.35)))
+      // Only the section above this bough's underside can intersect it.
+      // Measure clearance to that segment, including both rounded ends,
+      // so rotating past the near end releases the arm continuously.
+      const start=max(0,(q.h-base)/slope);
+      const gap=hypot(side,d-clip(d,start,arm))-q.r;
+      if(gap<1.6)length=min(length,mix(start,arm,ease((gap-.25)/1.35)))
     }
   }
   return max(2.8*cos(tilt),length)
@@ -262,6 +280,7 @@ function viewpoint(p){
       reach=min(length*cos(rise),roofArm(p,sn,cs,rise,reach));
       raise=ease((rise-tilt)/.23);tilt=rise
     }
+    reach=min(reach,boom.roof)
   }
   // Let the thicket hide the subject. Only lift the lens itself out
   // of foliage, without rotating to the other side of the bush.
@@ -480,8 +499,35 @@ function woodWash(seed,palette){
   return surface
 }
 
+// Both edge spruces run off the top of the panorama. Finish each one
+// once, then use only the unobstructed central sky above the treetops.
+function extendSky(strip){
+  const out=new Uint32Array(2048*(512+144));
+  out.set(strip);
+  for(let y=1;y<=144;y++){
+    const row=abs((y+54)%108-54);
+    for(let x=0;x<2048;x++){
+      const u=x<512?1024-x:x>1535?3071-x:x;
+      let ink=strip[2048*row+u];
+      const centre=x<1024?106:1963,dx=x-centre;
+      if(y<55&&abs(dx)<110){
+        // Narrow the cut ends into two small tiers and a fine leader.
+        const level=y<=18?0:y<=32?1:2;
+        const k=level===0?.53:level===1?.32:.16;
+        const sy=level===0?(18-y)*1.31:level===1?(32-y)*1.68:0;
+        const radius=level===2?6*(55-y)/23:100*k;
+        if(abs(dx)<radius){
+          const sample=strip[floor(sy)*2048+centre+Math.round(dx/k)];
+          ink=lerp8(ink,sample,floor(256*clip(radius-abs(dx))))
+        }
+      }
+      out[(511+y)*2048+x]=ink
+    }
+  }
+  return out
+}
 function prepare(){
-  sky=samplePhoto(horizonArt,0,0,2116,743,2048,512);
+  sky=extendSky(samplePhoto(horizonArt,0,0,2116,743,2048,512));
   bark=samplePhoto(field,3,7,192,303,256,512);
   woods.push(
     woodWash(377,[0x503b35,0x927157,0x35282a,0xc9986a,0x573935,0x8e9959,0x506033]),
@@ -587,10 +633,9 @@ function landscape(){
     uMap[x]=u>=2048?4095-u:u
   }
   for(let y=0;y<low;y++){
-    // A tall phone can see above the painted strip. Fold the blank
-    // top wash back and cool it gently instead of stretching one row.
+    // Only the clear wash repeats on a tall screen, never a branch.
     const row=floor(389+(y-horizon)*cp*cp*652/F);
-    const v=(row<0?abs(((-row+63)%126)-63):min(511,row))*2048;
+    const v=(row< -144?575+abs((-row-144)%160-80):row<0?511-row:min(511,row))*2048;
     const blue=row<0?floor(115*ease(-row/310)):0;
     for(let x=0,i=y*W;x<W;x++,i++){
       if(depth[i]>.04545&&mesh[i]<16)continue;

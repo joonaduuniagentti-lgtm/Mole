@@ -2055,12 +2055,17 @@ function oakShape(v,part,far){
   const key='oak'+v+part+far;
   if(templates.has(key))return templates.get(key);
   const uv=[],pt=(x,y,z,u,w)=>{uv.push(u,w);return vertex(x,y,z)};
+  // Record the ring layout once. Each near vertex can then converge on
+  // its partner on the coarser rings before we drop the extra triangles.
+  const layout=[];
+  const grid=(cols,rows,extra=0)=>layout.push({start:uv.length/2,cols,rows,extra});
   const link=(last,row,k)=>{
     for(let i=1;i<row.length;i++)quad(last[i-1],last[i],row[i],row[i-1],floor(k(i)))
   };
   const shape=template(key,()=>{
     if(part==='stem'){
       const N=far?14:32;
+      grid(N,11);
       let last;
       for(const [y,size] of [[-.015,1.32],[.03,1.13],[.102,.96],[.18,.92],[.237,1.02],
         [.30,.97],[.39,1.10],[.45,1.03],[.497,1.08],[.57,.82],[.64,.49],[.71,.12]]){
@@ -2081,7 +2086,7 @@ function oakShape(v,part,far){
     function bough(path,n,cut=false){
       if(part!=='arms')return;
       let last,U=[1,0,0],s=0;
-      const N=far?max(4,n-4):n;
+      const N=far?(cut?6:4):n;
       const at=t=>{
         const i=floor(t),u=t-i;
         const p=j=>path[clip(j,0,path.length-1)];
@@ -2091,6 +2096,7 @@ function oakShape(v,part,far){
         })
       };
       const count=(path.length-1)*(far?1:3);
+      grid(N,count,cut?2:0);
       for(let l=0;l<=count;l++){
         const t=l*(path.length-1)/count,[x,y,z,r]=at(t);
         const before=at(max(0,t-.04)),after=at(min(path.length-1,t+.04));
@@ -2122,6 +2128,7 @@ function oakShape(v,part,far){
       if(part==='leaves'){
         let prev;
         const N=far?8:13,M=far?5:8;
+        grid(N,M);
         for(let j=0;j<=M;j++){
           const b=PI*(j/M-.5),row=[];
           for(let i=0;i<=N;i++)row.push(pt(...surface(i*TAU/N,b),i/N*512,422-366*j/M+14*cos(phase)));
@@ -2129,7 +2136,9 @@ function oakShape(v,part,far){
           prev=row
         }
       }else{
-        for(let j=0;j<(far?12:38);j++){
+        const sprays=far?10:38;
+        grid(1,1,sprays);
+        for(let j=0;j<sprays;j++){
           const a=2.4*j+phase,b=1.87*(randLeaf()-.5),p=surface(a,b);
           const len=.102+.045*randLeaf(),q=randLeaf()*PI;
           const normal=[sin(a)*cos(b),sin(b),cos(a)*cos(b)];
@@ -2155,6 +2164,7 @@ function oakShape(v,part,far){
       bough([joint,point(a+.28,.284,Y-.04,.016),top],7);
       // A few live shoots break up the bare lower forks.
       if(part==='fringe'&&i%2===0){
+        grid(1,1,3);
         for(let j=0;j<3;j++){
           const tile=(i+3*j+v)%16,lean=a+1.6*j;
           const leaf=(u,t)=>pt(joint[0]+.109*(sin(lean)*t+cos(lean)*u),
@@ -2178,8 +2188,43 @@ function oakShape(v,part,far){
   });
   shape.uv=new Float32Array(uv);
   shape.paint={stem:oakHide,arms:oakGrain,leaves:oakLeaves,fringe:oakFringe}[part];
-  shape.closed=part==='leaves'||part==='stem';
+  shape.layout=layout;
+  shape.closed=part!=='fringe';
   return shape
+}
+
+// The two meshes have identical paint and forks. Keep the UV seam
+// on each ring, and shrink the extra leaf sprays to their own bases.
+function oakDetail(near,far,k){
+  if(!near.transition){
+    const xyz=near.xyz.slice(),uv=near.uv.slice();
+    function pair(i,source,j){
+      xyz.set(source.xyz.subarray(3*j,3*j+3),3*i);
+      uv.set(source.uv.subarray(2*j,2*j+2),2*i)
+    }
+    near.layout.forEach((g,index)=>{
+      const h=far.layout[index];
+      if(near.paint===oakFringe){
+        for(let i=0;i<4*g.extra;i++){
+          if(i<4*h.extra)pair(g.start+i,far,h.start+i);
+          else pair(g.start+i,near,g.start+(i&~3))
+        }
+        return
+      }
+      for(let y=0;y<=g.rows+g.extra;y++){
+        const row=y>g.rows?h.rows+y-g.rows:Math.round(y*h.rows/g.rows);
+        for(let x=0;x<=g.cols;x++){
+          const col=Math.round(x*h.cols/g.cols);
+          pair(g.start+y*(g.cols+1)+x,far,h.start+row*(h.cols+1)+col)
+        }
+      }
+    });
+    near.transition={xyz,uv,mesh:{...near,xyz:near.xyz.slice(),uv:near.uv.slice()}}
+  }
+  const {xyz,uv,mesh}=near.transition;
+  for(let i=0;i<xyz.length;i++)mesh.xyz[i]=mix(near.xyz[i],xyz[i],k);
+  for(let i=0;i<uv.length;i++)mesh.uv[i]=mix(near.uv[i],uv[i],k);
+  return mesh
 }
 function tree(o,mode=0){
   if(o.kind){groveTree(o);return}
@@ -2190,9 +2235,14 @@ function tree(o,mode=0){
     fir(o,along,side,mode);
     return
   }
-  const far=dx*dx+dz*dz>propFar*propFar;
+  const range=sqrt(dx*dx+dz*dz),far=range>=propFar;
   if(!firVisible(along,side,o.crown,-.04*h,1.14*h)||behindTrunk(o,o.crown,h*1.14))return;
-  const drawPart=name=>stamp(oakShape(o.variant,name,far),o,o.a);
+  const transition=ease((range-21)/(propFar-21));
+  function drawPart(name){
+    let shape=oakShape(o.variant,name,far);
+    if(!far&&transition>0)shape=oakDetail(shape,oakShape(o.variant,name,true),transition);
+    stamp(shape,o,o.a)
+  }
   if(firVisible(along,side,o.crown,o.low,1.14*h)){
     if(firVisible(along,side,o.crown,.35*h,1.14*h)){
       drawPart('leaves');drawPart('fringe')
@@ -2203,7 +2253,7 @@ function tree(o,mode=0){
   drawPart('stem');
   place(x,0,z);
   const paint=oakGrain,mist=0;
-  if(along<18&&along+r*2.7>0&&abs(side)<r*2.7+max(0,(along+r*2.7)*cp+camY*sp)*W*.5/F){
+  if(range<23&&along+r*2.7>0&&abs(side)<r*2.7+max(0,(along+r*2.7)*cp+camY*sp)*W*.5/F){
     for(let i=0;i<7;i++){
       let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
       if(!visible({x:o.x+1.39*r*dx,z:o.z+1.39*r*dz},1.06*r,1.61))continue;
@@ -2212,7 +2262,7 @@ function tree(o,mode=0){
       for(let j=0;j<=count;j++){
         const s=j/count,off=.18*sin(s*8+i),step=mix(.77*r,length,s);
         const x=step*dx+off*dz,z=step*dz-off*dx,b=r*(.31-.263*s);
-        const high=.78*(1-s)**3+.16*(1-s)+.052*sin(s*13+i);
+        const high=.78*(1-s)**3+.16*(1-s)+.052*sin(s*13+i)-1.5*ease((range-16)/7);
         const row=[];
         for(let l=0;l<=6;l++){
           const ang=l*PI/6,d=cos(ang)*b;
