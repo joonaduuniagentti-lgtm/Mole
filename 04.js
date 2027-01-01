@@ -556,8 +556,9 @@ function shapeLand(){
     [5.4,16.7,10.5,8.8,2.1,-.38],[-3.4,13.3,7.5,6.2,.96,.26],
     [-11.2,12.7,8.8,8.6,2.07,.3],[-16.1,5,7.9,6.6,1.24,.15]
   ];
+  const fringing=trees.filter(t=>t.spruce&&hypot(t.x,t.z)<40);
   const roots=[...trees,...scrub].filter(o=>abs(o.x)<35&&abs(o.z)<35)
-    .map(o=>[o.x,o.z,o.bush?.67*o.h+.76:o.spruce?o.crown+.62:!o.kind?2.36*o.r+.67:footRadius(o)+.84]);
+    .map(o=>[o.x,o.z,o.bush?.67*o.h+.76:o.spruce?footRadius(o)+.60:!o.kind?2.36*o.r+.67:footRadius(o)+.84]);
   for(let j=0;j<=128;j++)for(let i=0;i<=128;i++){
     const x=(i-64)*.5,z=(j-64)*.5;
     let h=0;
@@ -568,9 +569,13 @@ function shapeLand(){
     if(!h)continue;
     let clear=min((hypot(x,z)-5.8)/3.2,(hypot((x-pool.x)*.76,z-pool.z)-4.96)/3.2);
     for(const [u,v,r] of roots)clear=min(clear,(hypot(x-u,z-v)-r)/4.3);
-    // Keep headroom beneath the drooping spruce skirt when a long
-    // boom looks back up the east bank from under its lowest boughs.
-    const headroom=1.69+.66*ease((hypot(x-22.4,z+11.7)-13)/3.7);
+    // A broad canopy need not flatten the whole hill. Keep a shoulder
+    // of earth beneath high boughs and enough headroom at the lowest tier.
+    let headroom=2.35;
+    for(const o of fringing){
+      const d=hypot(x-o.x,z-o.z)-o.crown;
+      if(d<6)headroom=min(headroom,o.low-2.22+1.66*ease(d/6))
+    }
     relief[i+j*129]=min(headroom,h*ease(clear))
   }
   // Limit the grade at the shoulders where two hills meet or roots
@@ -868,18 +873,15 @@ function inkEdges(bake=false,forest=false){
       if(bake)mesh[i]=3;
       // The tree pass borrows tags 16..255 for a shared distance wash.
       // The low bit preserves the different tint of spruce needles.
-      if(forest&&id>=16){
-        col=lerp8(col,0xffc2cbbc,id&1?110:138);
-        pixels[i]=lerp8(col,distancePaint[i],Math.round(((id-16)>>1)*256/120));
-        continue
-      }
-      const d=1/q;
-      if(id===5&&d<23){
+      // An outer spray may be much nearer than the trunk. Keep its
+      // pigment and depth tint as the whole tree starts to fade.
+      const faded=forest&&id>=16,needle=id===5||faded&&(id&1),d=1/q;
+      if(needle&&d<32){
         // Two scales of broken pigment along the bough, in world space.
         const U=offsetU+(u0+i*du)*d,V=offsetV+(v0+i*dv)*d;
         const mark=fibre[(floor(U*.52)&255)+((floor(V*1.14)&255)<<8)]+
           fibre[(floor(U*.14)&255)+((floor(V*.29)&255)<<8)];
-        col=lerp8(col,mark>0?0xff558c7d:0xff231808,(abs(mark)*clip((23-d)/11)*1.8)|0)
+        col=lerp8(col,mark>0?0xff558c7d:0xff231808,(abs(mark)*clip((32-d)/19)*1.85)|0)
       }else if(d<12){
         // Reconstruct two oblique axes from the depth buffer. Pigment stays on the
         // surface through pans, zoom, camera lifts and render scale changes.
@@ -887,9 +889,11 @@ function inkEdges(bake=false,forest=false){
         const a=abs(n)*clip((12-d)/6);
         col=lerp8(col,n>0?0xffc9e6db:0xff162207,(a*(id===12?.61:1.55))|0)
       }
-      const f=clip((d-5.8)/14)*(id===5?.43:.54);
+      // Let the first and second rows read separately in the forest.
+      const f=forest?clip((d-5.8)/24)*(needle?98:117)/256:clip((d-5.8)/14)*.54;
       if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
-      if(!forest&&d>22){
+      if(faded)col=lerp8(col,distancePaint[i],Math.round(((id-16)>>1)*256/120));
+      else if(!forest&&d>22){
         const wash=clip((d-22)/(propFar-22));
         col=lerp8(col,bake?distancePaint[i]:frozen.paint[i],(wash*256)|0)
       }

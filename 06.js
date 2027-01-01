@@ -4,26 +4,15 @@ const leaves=[0x47612f,0x325133,0x36592d,0x607139],colors=[0x7771bd,0xfffcdd,0xf
 const docks=[],ferns=[],bells=[],bounds=76,treeOrder=[];
 // Keep the fixed skyline and its light map independent of the viewing range.
 const propFar=32,skyline=52,shadeExtent=bounds+skyline,shadeScale=512/shadeExtent;
-const treeClear=31,treeFar=144;
+const treeClear=32,treeFar=132;
 let treeInk=0;
 // Far meshes keep the same forks, whorls and painted surfaces, with fewer
 // facets around small limbs. The threshold is independent of camera yaw.
 function distant(o){return (o.x-camX)**2+(o.z-camZ)**2>60*60}
-// Let high crowns mingle at the tips. Keep full clearance around low spruce boughs.
-function hasRoom(x,z,kind,h){
-  function spread(k,height){
-    if(k==='old')return height*.095;
-    if(k==='spruce')return height*.265;
-    return k==='stump'?1.5:height*(k==='gold'?.175:.242)
-  }
-  if(poolDist(x,z)<1.55)return false;
-  const radius=spread(kind,h);
-  for(const t of trees){
-    const type=t.kind||(t.spruce?'spruce':'old');
-    const gap=max(kind==='stump'||type==='stump'?8.8:11.5,radius+spread(type,t.h)+.65);
-    if((x-t.x)**2+(z-t.z)**2<gap*gap)return false
-  }
-  return true
+// Plan the open meadow by the shore first. Beyond the first irregular
+// fringe the gaps depend on crown size and on the density of each stand.
+function spruce(x,z,h,turn,seed,lift=0){
+  trees.push({x,z,h,turn,seed,lift,r:h*(.031+.0025*sin(seed)),spruce:true})
 }
 const pool={x:-.65,z:-18.5,rx:4.7,rz:3.34};
 function poolDist(x,z){
@@ -31,29 +20,32 @@ function poolDist(x,z){
   return u*u+v*v+.108*sin(x*1.35+z*.44)+.07*cos(z*2.7+x*.34)
 }
 function populate(){
-  // Break the tree line into uneven stands around the nest and pool.
+  // Three old trees at separate glades. Keep their roots, all the limbs
+  // and a little grass around the silhouette clear of neighbouring trees.
   const root=rand(2216);
-  const anchors=[
-    [-32,-8,1.43,31],[29.8,4.5,1.31,33],[-27.8,17.4,1.16,28],
-    [-33.8,-25.2,1.41,33],[27,-26,1.21,29]
-  ];
-  for(const [x,z,r,h] of anchors){
-    if(!hasRoom(x,z,'old',h))continue;
+  for(const [x,z,r] of [[-39.4,-12.5,1.77],[43,-29,1.90],[2,54,1.82]]){
     const a=atan2(-x,-z),seed=root()*57;
-    trees.push({x,z,r,h,seed});
+    trees.push({x,z,r,h:oakScale*r,seed});
     for(let i=0;i<6;i++){
       const b=a+.34+i*.91,d=r*1.26+root()*.62;
       ferns.push({x:x+d*sin(b),z:z+d*cos(b),a:b,h:.62+root()*.62})
     }
   }
+  // Wind the edge round the hillocks and behind the water. Small groups
+  // alternate with open approaches, with a second layer across the gaps.
   const pine=rand(481);
-  for(const [x,z,h,turn] of [
-    [-25.8,4.6,19,1.0632],[-17.6,-24.3,17,.0302],[14.2,-23.9,15,.5797],
-    [6,28.2,20,-1.1903],[-14,25,17,-.622],[22.4,-11.7,19,.24],[-6.3,-37.4,14,.91]
-  ]){
-    if(!hasRoom(x,z,'spruce',h))continue;
-    trees.push({x,z,h,r:h*.025,turn,seed:pine()*57,spruce:true})
-  }
+  // Leave some headroom above the taller thickets on the slopes.
+  for(const [x,z,h,turn,lift] of [
+    [-16.7,-9.6,24,.21],[-12.6,-17.4,21.8,-.81,.95],[-11.3,-26.6,24.5,.13,1.12],
+    [10.4,-23.4,23.1,-.15],[15.6,-18.3,25.4,.62],[18.8,-8.4,20.7,-.36,.71],
+    [21.3,.3,26.8,1.2],[15.5,7.8,23.2,.32,.88],[12.5,15.4,20.2,-.81],
+    [4.1,19.5,24.5,-.05],[-6.3,17.4,26.8,.24],[-14.3,14.4,22.4,.15],
+    [-17.2,5.1,25.7,.76],[-19.8,-1.7,19.8,-.46,1.06],
+    [-20.3,-20.3,26.8,.62],[-5.7,-34.8,16.3,-.08],[6.3,-39.4,20.4,.09],
+    [16,-28.3,27.1,.38],[25.8,-14.5,23.8,-.68],[24.6,10.6,26.6,-.54],
+    [17.4,25.6,19.1,.15],[-1.4,26.7,21.4,.35],[-13.7,23.5,25.8,.8],
+    [-23.8,12.4,23.3,.55]
+  ])spruce(x,z,h,turn,pine()*57,lift);
   // A low fern at selected roots, independent of the meadow seed.
   const fernSeed=rand(6218);
   for(const o of trees)if(o.spruce&&fernSeed()>.25){
@@ -231,14 +223,14 @@ function outskirts(clear){
 function rootClusters(){
   const rng=rand(9031);
   for(const tree of trees){
-    if(tree.spruce||hypot(tree.x,tree.z)>35)continue;
+    if(tree.spruce)continue;
     const facing=angle(tree,{x:0,z:0});
     const group=[.76+.145*rng(),.37+.10*rng(),.28+.07*rng()];
     let best=-Infinity,chosen;
     for(let i=0;i<7;i++){
       const a=tree.seed+(i+.5)*TAU/7;
       const cluster=group.map((h,k)=>{
-        const b=a+[0,.215,-.205][k],d=tree.r*1.54+[.69,.44,.38][k];
+        const b=a+[0,.215,-.205][k],d=tree.r*1.61+[1.64,1.43,1.35][k];
         return {x:tree.x+d*sin(b),z:tree.z+d*cos(b),h}
       });
       let score=1-abs(cos(a-facing)-.48);
@@ -638,7 +630,12 @@ function groundLight(){
       continue
     }
     const {x,z}=tree,r=tree.spruce?tree.r*1.6:tree.r;
-    if(tree.spruce)dab(x,z,tree.r*2.75,tree.r*3.2,137);
+    if(tree.spruce){
+      // A cool, dappled pool beneath the sprays, strongest in dense stands.
+      const w=tree.crown;
+      dab(x-.23*w,z+.1*w,w*1.41,w*1.28,105);
+      dab(x,z,tree.r*2.75,tree.r*3.2,117)
+    }
     else dab(x-1.2,z+.5,tree.h*.68,tree.h*.49,61);
     dab(x,z,r*3.1,r*2.7,78);
     dab(x,z,r*1.88,r*1.91,111);
@@ -885,7 +882,7 @@ function paintSprays(){
     const start=n*1024,count=6+floor(n/4);
     for(let j=0;j<count;j++){
       const centre=(j+.33+.35*R())/count;
-      const radius=(.202+.162*R())/count;
+      const radius=(.236+.157*R())/count;
       const drop=(.60+.39*R())*(.87+.13*cos(j*2.7+n));
       for(let k=max(0,floor((centre-radius)*1024));k<=min(1023,ceil((centre+radius)*1024));k++){
         const s=(k/1024-centre)/radius;
@@ -898,18 +895,23 @@ function paintSprays(){
 paintSprays();
 function growFir(o){
   const next=rand(floor(o.seed*2304)),whorls=[];
-  const phase=next()*TAU,base=5.20+next()*.24,levels=Math.round((o.h-base)/1.1);
+  const phase=next()*TAU;
+  // Older, shaded trunks have shed some of their lowest limbs.
+  const skirtLift=o.lift+clip((o.h-16)/8)*2.65*next()**1.45;
+  const base=5.31+skirtLift;
+  const levels=Math.round(10+(o.h-15)*.57-.56*skirtLift);
+  const girth=.297+.017*cos(phase);
   const turn=o.turn;
-  // One independent lower skirt. Keep the existing crown and its seed.
+  // Give the skirt its own sweep and a little variation in headroom.
   const skirt=rand(floor(o.seed*8192)+647);
-  const joint=3.91+skirt()*.15;
-  const dye=[0x103124,0x19371f,0x10352b,0x1e3926][floor(next()*4)];
+  const joint=4.02+skirt()*.31+skirtLift;
+  const dye=[0x173c30,0x233d24,0x0c3d39,0x2d5239,0x112f23,0x1e4b38][floor(next()*6)];
   // The dense inner sprays join around the trunk. Their irregular lower
   // hem also closes the underside when the player looks up from the roots.
   const heart=rand(floor(o.seed*871)+391),shell=[],faces=[];
   // Tuck a narrow, scalloped core inside the sprays. Stagger its ridges
   // between layers so there is no straight green wall above the trunk.
-  const sides=11,rows=19;
+  const sides=9,rows=13;
   const tip=(x,y,z)=>{shell.push(x,y,z);return shell.length/3-1};
   const baseY=joint-.74;
   const foot=tip(0,baseY,0),top=tip(0,o.h,0);
@@ -936,20 +938,22 @@ function growFir(o){
   for(let j=-1;j<levels;j++){
     const lower=j<0,R=lower?skirt:next;
     const f=lower?0:1-(1-j/levels)**1.14;
-    const y=lower?joint:mix(base,o.h-.28,f)+.16*(R()-.5);
-    const span=(lower?.25:.24)*o.h*(1-f)**.58*(.96+.09*R());
-    const angle=PI*.5+turn+.22*sin(j*1.37+phase)+.245*cos(phase);
+    const y=lower?joint:mix(base,o.h-.78,f)+.16*(R()-.5);
+    // Full-length sprays fan out all the way around each tier. Near the
+    // leader they narrow quickly, leaving a short, fine spire.
+    const span=girth*o.h*(1-f)**.426*(.973+.055*R());
+    const angle=PI*.5+turn+.13*sin(j*1.37+phase)+.14*cos(phase);
     const points=[],strips=[],uv=[];
     function point(x,y,z,u,v){
       points.push(x,y,z);uv.push(u,v);return points.length/3-1
     }
     for(let k=0;k<6;k++){
       const a=angle+k*TAU/6+.14*(R()-.5),sa=sin(a),ca=cos(a);
-      const len=span*(k%3===0?.94+.096*R():.60+.26*R());
-      const root=y+.16*(R()-.5),offset=.2*(R()-.5);
-      const slope=.183+.031*R(),lift=(lower?.024:.052)+.046*R(),bend=(R()-.5)*.175;
-      const thick=min(1.41,span*.282),shade=.87+.15*R()+.048*sa;
-      const steps=lower?6:3+ceil(len*.785);
+      const len=span*(.931+.077*R());
+      const root=y+.14*(R()-.5),offset=.14*(R()-.5);
+      const slope=.20+.035*R(),lift=(lower?.033:.046)+.023*R(),bend=(R()-.5)*.13;
+      const thick=min(1.72,span*.345),shade=.84+.25*R()+.086*sa;
+      const steps=len>4.65?6:len>2.2?5:4;
       const pos=(u,h,v,s,t)=>point(u*sa+v*ca,h,u*ca-v*sa,s,t);
       const masks=[],inks=[];
       for(let i=0;i<2;i++){
@@ -960,17 +964,17 @@ function growFir(o){
       // One centre shared by both sides. Each strip stores only its end
       // index, two pigment colours and two offsets into the brush table.
       for(let i=0;i<=steps;i++){
-        const t=i/steps,u=len*t,p=1-t,w=span*(.157+.042*sin(t*PI))*p**1.80;
+        const t=i/steps,u=len*t,p=1-t,w=span*(.19+.05*sin(t*PI))*p**1.48;
         const h=root-min(len,j<=0?3.8:5.52)*(slope*(1-p**2.5)-lift*t**4)+offset*t+.008*len*sin(t*TAU+a);
-        const v=len*bend*sin(t*PI),m=thick*(.97*p**1.48+.028)*(.96+.085*R())*min(1,p*16);
-        const drop=(.245+.404*sqrt(p))*min(1,len/3)*min(1,p*6)*(j<=0?.87:1);
+        const v=len*bend*sin(t*PI),m=thick*(.99*p**1.4+.026)*(.96+.085*R())*min(1,p*16);
+        const drop=(.314+.417*sqrt(p))*min(1,len/2.95)*min(1,p*6)*(j<=0?.87:1);
         const s=t*1023,under=max(0,s-1023*(drop+.87*m)*.92/len);
         const width=w*1.09+drop*.28;
         // The lowest whorl dips toward the meadow without losing the upswept tips.
         // Ease the sweep into the hem once, in local space.
         const fringe=h-.21*m-drop;
         const scallop=sin(a*3+phase+t*4);
-        const low=lower?3.04+.009*(o.h-25)+.084*scallop:4.31+.085*scallop;
+        const low=lower?joint-.99+.157*scallop:base-1.11+.13*scallop;
         const hem=fringe<low+.22?low+.055*clip(1+(fringe-low)/.22,0,2)**2:fringe;
         pos(u,max(h+.66*m,hem),v,s,-.87*m/max(.015,drop));
         pos(u,hem,v-width,under,1);
@@ -1019,16 +1023,17 @@ function firVisible(d,side,r,lo,hi){
 }
 function fir(o,d,side,mode){
   const {x,z,r,heart}=o;
-  if(mode!==2&&firVisible(d,side,heart.r,heart.lo,heart.hi))stamp(heart,o,0,5,1);
-  if(mode!==1&&firVisible(d,side,r*1.41,-.045,o.stem)){
+  if(mode!==2&&firVisible(d,side,heart.r,heart.lo,heart.hi)&&
+     !(d>23&&behindTrunk(o,heart.r,heart.hi,heart.lo)))stamp(heart,o,0,5,1);
+  if(mode!==1&&firVisible(d,side,r*1.41,-.045,o.stem)&&!behindTrunk(o,r*1.41,o.stem,-.045)){
     place(x,0,z);
     const barkMap=woods[floor(o.seed)%woods.length];
     let last;
-    for(const [y,w] of [[-.045,1.10],[.28,.92],[.83,.77],[2.65,.655],[o.stem,.55]]){
+    for(const [y,w] of [[-.045,1.10],[.28,.97],[.83,.869],[.67*o.stem,.736],[o.stem,.638]]){
       const row=[];
       for(let k=0;k<=14;k++){
         const a=k*TAU/14,R=r*w*(1+.042*sin(5*a+o.seed+y*.33));
-        const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/14,493-y*62);
+        const p=woodPoint(sin(a)*R,y,cos(a)*R,o.seed*7+512*k/14,493-y*249/o.stem);
         row.push(p);
         if(k&&last){
           const shade=.42+.084*sin(a);
@@ -1042,7 +1047,9 @@ function fir(o,d,side,mode){
   }
   if(mode===2)return;
   for(const tier of o.whorls){
-    if(firVisible(d,side,tier.r,tier.lo,tier.hi))stamp(tier,o,0,5,1)
+    if(!firVisible(d,side,tier.r,tier.lo,tier.hi))continue;
+    if(d>22&&behindTrunk(o,tier.r,tier.hi,tier.lo))continue;
+    stamp(tier,o,0,5,1)
   }
 }
 
@@ -1051,14 +1058,9 @@ const scrub=[];
 function copses(){
   prepareMaple();
   prepareBushes();
+  paintOak();
+  for(const o of trees)if(!o.kind&&!o.spruce)growOak(o);
   const next=rand(6143);
-  const sites={
-    stump:[[19.3,12.7,1.78],[-26,-34,1.5],[24,39,1.62],[-48,16,1.38]],
-    birch:[[21.3,23.55,7.2],[-14.8,-49,4.4]],
-    pine:[[-25.2,-17.4,6.2],[10.8,39.9,7.8]],
-    maple:[[34.6,-8.3,7.8,1],[-20.2,-38.4,8,2]],
-    gold:[[-4.4,34.6,5.6]]
-  };
   function addTree(kind,x,z,h,form){
     const r=h*({birch:.029,pine:.021,maple:.044,gold:.019,stump:.46})[kind];
     const o={kind,x,z,h,r,a:next()*TAU,variant:floor(2*next())};
@@ -1070,52 +1072,60 @@ function copses(){
     }else o.a=atan2(-x,-z)+.17;
     trees.push(o)
   }
-  // Younger trees leave glimpses of the skyline between the stands.
-  const scale={birch:3.08,pine:2.86,maple:2.63,gold:2.23,stump:1};
-  for(const [kind,rows] of Object.entries(sites))for(const [x,z,h,form] of rows)
-    if(hasRoom(x,z,kind,h*scale[kind]))addTree(kind,x,z,h*scale[kind],form);
-
+  // Only low cuts on the meadow side of the tree line.
+  addTree('stump',-10.9,6.6,1.26);
+  addTree('stump',10.8,-9.2,1.04);
   const pick=rand(39123),under=rand(71403);
-  // Off-centre clearings and two winding glades break the forest into stands.
-  const glades=[[33,8,11,9],[-8,-34,8,7],[-34,-7,7,9],[5,39,9,7],[32,-30,6,6],
-    [-51,29,10,8],[42,43,9,13],[15,-58,11,8],[-44,-38,11,7],[60,-12,8,10]];
+  const glades=[[34,8,10,8],[-9,-47,8,6],[-37,27,10,7],[20,42,6,6],
+    [-51,-36,10,8],[42,43,9,13],[15,-58,11,8],[60,-12,8,10]];
   const opening=(x,z)=>glades.some(([u,v,w,h])=>((x-u)/w)**2+((z-v)/h)**2<1)||
     abs(x-4*sin(z*.18))<1.95||abs(z-4.8*sin(x*.21)-2)<1.9;
   const wood=(x,z)=>z<-.53*abs(x)-5?0:x<-.65*abs(z)?1:z>.8*abs(x)?2:3;
-  const mixWood=[
-    ['birch','pine','birch','gold','birch','spruce'],
-    ['spruce','old','pine','spruce','old','birch'],
-    ['maple','gold','pine','maple','old','birch'],
-    ['gold','pine','birch','maple','pine','old']
-  ];
-  // Give full-grown trees room for low branches and a passable shoulder.
-  function plant(x,z,kind,age){
-    const h=({birch:31,pine:29,maple:26,gold:17,old:38,spruce:25})[kind]*age;
-    if(!hasRoom(x,z,kind,h))return false;
-    if(kind==='old')trees.push({x,z,r:.043*h,h,seed:pick()*57});
-    else if(kind==='spruce')trees.push({x,z,r:.025*h,h,turn:pick()*TAU,seed:pick()*57,spruce:true});
-    else addTree(kind,x,z,h,kind==='maple'?floor(3*pick()):undefined);
+  const accents=[['birch','pine','birch'],['pine','maple','birch'],
+                 ['maple','gold','birch'],['pine','maple','gold']];
+  // The gaps within a copse allow the outer sprays to interleave.
+  // Reserve the entire crown of each broadleaf tree at its actual scale.
+  const thicket=(x,z)=>((x+44)/25)**2+((z-12)/32)**2<1||
+    ((x-39)/22)**2+((z-25)/27)**2<1||((x+31)/20)**2+((z+49)/16)**2<1;
+  function room(x,z,kind,h,dense){
+    const fir=kind==='spruce',radius=h*(fir?.293:kind==='gold'?.25:.36);
+    for(const t of trees){
+      let gap;
+      if(fir&&t.spruce)gap=max(dense?6.6:8.45,(h+t.h)*(dense?.157:.196));
+      else if(t.spruce||t.kind)gap=max(8.7,radius+(t.spruce?.293*t.h:t.crown||t.h)-.7);
+      else{
+        gap=radius+t.crown+1.5;
+        // A clear approach facing the hollow, even at a low camera angle.
+        const along=(x-t.x)*sin(t.a)+(z-t.z)*cos(t.a);
+        const side=abs((x-t.x)*cos(t.a)-(z-t.z)*sin(t.a));
+        if(along>0&&along<25&&side<radius+5.8)return false
+      }
+      if((x-t.x)**2+(z-t.z)**2<gap*gap)return false
+    }
     return true
   }
-  // Area-uniform proposals, with the same spacing across every boundary.
-  for(let i=0;i<2600;i++){
-    const a=TAU*pick(),d=sqrt(23**2+pick()*((bounds-2.6)**2-23**2)),x=d*sin(a),z=d*cos(a);
-    if(opening(x,z)||length2(home,{x,z})<29+3.8*cos(3*a)-2*sin(5*a))continue;
-    if(z<0&&abs(x)<12-z*.135&&z> -69)continue;
-    const choice=mixWood[wood(x,z)][floor(6*pick())];
-    const kind=z< -62&&abs(x)<17?'gold':choice;
-    const young=(i%7===0||z< -60&&abs(x)<15)&&kind!=='old'&&kind!=='spruce';
-    plant(x,z,kind,young?.45+.15*pick():.76+.28*pick())
+  // A few light crowns in the second row, with the mixed wood beyond.
+  for(const [kind,x,z,h] of [
+    ['birch',-29,21,17],['birch',27.5,-4,17.6],['birch',-23.3,-31,20.4],
+    ['maple',29,28,21],['maple',-52,16,19],['gold',-8,34,14],
+    ['pine',52,8,24],['birch',-50,-41,19.3],['pine',32,-52,26],
+    ['birch',19,57,20],['birch',-53,-29,16.1],['maple',-27,-52,20]
+  ])if(room(x,z,kind,h,false))addTree(kind,x,z,h);
+  // Scatter younger trees among mature ones. The strip behind the pool
+  // steps down in height to leave a glimpse of sky from the home mound.
+  for(let i=0;i<1540;i++){
+    const far=i>=1350,a=TAU*pick(),lo=far?bounds+5:25,hi=far?bounds+skyline-5:bounds-2;
+    const d=sqrt(lo*lo+pick()*(hi*hi-lo*lo)),x=d*sin(a),z=d*cos(a);
+    if(!far&&opening(x,z))continue;
+    const valley=z< -29&&abs(x)<-z*.21;
+    const dense=!far&&thicket(x,z);
+    const kind=d<30||dense&&pick()<.64||pick()<.665?'spruce':accents[wood(x,z)][floor(3*pick())];
+    const age=valley?.59+.18*pick():i%6===2?.61+.16*pick():.87+.28*pick();
+    const h=({spruce:25.1,birch:24,pine:27,maple:21,gold:17})[kind]*age;
+    if(!room(x,z,kind,h,dense))continue;
+    if(kind==='spruce')spruce(x,z,h,pick()*TAU,pick()*57);
+    else addTree(kind,x,z,h,kind==='maple'?floor(3*pick()):undefined)
   }
-  // Fade into a looser skyline beyond the walkable edge, without a solid wall.
-  for(let i=0;i<240;i++){
-    const a=TAU*pick(),d=bounds+3+pick()*(skyline-6),x=d*sin(a),z=d*cos(a);
-    const kind=mixWood[wood(x,z)][floor(6*pick())];
-    const valley=z< -70&&abs(x)<22;
-    plant(x,z,valley?'pine':kind,(valley?.4:.72)+.35*pick())
-  }
-  paintOak();
-  for(const o of trees)if(!o.kind&&!o.spruce)growOak(o);
   for(const t of trees)if(hypot(t.x,t.z)>25.5&&hypot(t.x,t.z)<bounds+5){
     const a=under()*TAU;
     for(let i=0;i<3;i++){
@@ -1147,9 +1157,9 @@ function copses(){
   bank(-8.49,-18.14,3.71,'berry',.7);bank(-4.05,-24.11,3.1828,'lime',.4);
   bank(1,-23.75,3.4034,'berry',-.54);bank(16.15,16.21,3.16,'star',1.22);
   bank(-18.9,16.98,3.46,'berry',1.4);bank(-1.35,21.36,3.11,'lime',.24);
-  for(const t of trees)if(t.kind&&t.kind!=='stump'&&hypot(t.x,t.z)>12&&hypot(t.x,t.z)<bounds+9){
+  for(const t of trees)if((t.kind&&t.kind!=='stump'||t.spruce&&under()<.27)&&hypot(t.x,t.z)>28&&hypot(t.x,t.z)<bounds+5){
     const a=under()*TAU,d=t.r+2.25,x=t.x+d*sin(a),z=t.z+d*cos(a);
-    const h=(hypot(x,z)<24?2.9:4.7)+under()*2.49;
+    const h=t.spruce?1.86+under()*1.14:3.8+under()*2.24;
     if(opening(x,z)||hypot(x,z)<21||sitesForBrush.some(p=>length2(p,{x,z})<.47*(p.h+h)))continue;
     bank(x,z,h,['lime','star','berry'][floor(under()*3)],-a)
   }
@@ -1191,6 +1201,9 @@ function bankRoom(p,t){
   const gap=length2(p,t)-.65*p.h;
   if(gap<footRadius(t)+1.23)return false;
   if(!t.kind&&!t.spruce&&gap<=2.34*t.r+.32)return false;
+  // The lens can rise above a bush before it reaches the foliage.
+  // Leave room under the lowest whorl along that approach as well.
+  if(t.spruce&&gap<t.crown+2.75&&.88*p.h+.9>t.low)return false;
   // A low bush fits under an overhanging spray. A tall one must clear
   // the full crown. Allow for the lifted tips when the mole pushes through.
   const top=(p.kind==='lime'?.81:.91)*p.h+.17;
@@ -1227,16 +1240,17 @@ function fitBank(bank,opening){
   }
   if(chosen)scrub.push(...chosen)
 }
-// The seven tapering roots bend sideways by up to .18 (see tree()).
+function rootSpan(seed,i){return 1.77+.18*sin(i*8+seed)}
+// The seven tapering roots bend sideways by at most .076 trunk radii.
 // Reserve the wood itself, leaving the pockets between roots for flowers.
 function onRoot(p,t,pad){
   const x=p.x-t.x,z=p.z-t.z;
   for(let i=0;i<7;i++){
-    const a=i*TAU/7+t.seed,dx=sin(a),dz=cos(a),length=t.r*(1.85+.43*sin(i*8+t.seed));
-    const u=x*dx+z*dz;
-    if(u<0||u>length+pad)continue;
-    const s=clip((u-pad-.77*t.r)/(length-.77*t.r));
-    if(abs(x*dz-z*dx)<t.r*(.31-.263*s)+.18+pad)return true
+    const a=i*TAU/7+t.seed,dx=sin(a),dz=cos(a),length=rootSpan(t.seed,i);
+    const u=(x*dx+z*dz-pad)/t.r;
+    if(u<0||u>length)continue;
+    const width=.311-.174*clip((u-.79)/.55)-.137*clip((u-1.34)/(length-1.34));
+    if(abs(x*dz-z*dx)<t.r*(width+.076)+pad)return true
   }
   return false
 }
@@ -1970,24 +1984,27 @@ function groveTree(o){
     stamp(template(key,()=>youngTree(o.kind,o.variant,false,far)),o,o.a)
 }
 
-// The old forest sites retain their original spacing and root footprints.
-// A squat hollow oak grows to just over four trunk diameters in height.
+// The stout oak in the reference is about 3.6 trunk diameters high.
+// Radius is also used for paths, shadows and roots. Keep it true at chest height.
+const oakScale=7.25;
 let oakGrain,oakHide,oakLeaves,oakFringe;
 function growOak(o){
-  o.h=o.r*8.6;
+  o.h=o.r*oakScale;
   o.variant=floor(o.seed*19)%4;
   o.a=atan2(-o.x,-o.z)+.49*sin(o.seed*9);
   o.crown=.74*o.h;
-  o.low=.218*o.h;
-  o.ceiling=[{x:o.x,z:o.z,r:.27*o.h,h:o.low-1.47},
-             {x:o.x,z:o.z,r:o.crown,h:.351*o.h-1.47}];
+  o.low=.347*o.h;
+  o.ceiling=[{x:o.x,z:o.z,r:.32*o.h,h:o.low-1.47},
+             {x:o.x,z:o.z,r:o.crown,h:.362*o.h-1.47}];
 }
 function paintOak(){
   oakGrain=woodWash(823,[0x341e25,0x854425,0x1b1019,0xe29b47,0x421920,0xaaa150,0xffc674]);
   const R=rand(1634);
   // Long bands of ochre in the dark bark bend away from the hollows.
-  const eyes=[[256,242,22,36],[247,358,9,13],[294,173,10,16],[91,207,16,24],
-    [152,331,11,18],[409,254,21,30],[386,137,9,14],[482,365,8,12]];
+  // Reserve a continuous band of bare bark all the way around the trunk.
+  // Even the ochre lip of the highest hollow finishes below the lowest fork.
+  const eyes=[[256,267,19,35],[250,350,8,14],[91,292,15,24],
+    [151,364,8,13],[404,272,16,29],[366,361,9,14],[469,332,8,12]];
   oakHide=new Uint32Array(512*512);
   for(let y=0;y<512;y++)for(let x=0;x<512;x++){
     let u=x+5*sin(y*.055+1.6*sin(x*TAU/128))+2*cos(y*.13),d=4;
@@ -2067,12 +2084,12 @@ function oakShape(v,part,far){
       const N=far?14:32;
       grid(N,11);
       let last;
-      for(const [y,size] of [[-.015,1.32],[.03,1.13],[.102,.96],[.18,.92],[.237,1.02],
-        [.30,.97],[.39,1.10],[.45,1.03],[.497,1.08],[.57,.82],[.64,.49],[.71,.12]]){
+      for(const [y,size] of [[-.015,1.12],[.03,1.07],[.102,.97],[.18,.95],[.237,1.03],
+        [.30,.98],[.39,1.07],[.45,1.02],[.497,1.04],[.57,.78],[.64,.445],[.71,.11]]){
         const row=[];
         for(let i=0;i<=N;i++){
           const a=(i/N-.5)*TAU,w=sin(a*7+y*12+v);
-          const r=.116*(size+(.057+.078*clip(1-y*11))*w+.041*cos(3*a+y*22));
+          const r=(1/oakScale)*(size+(.057+.078*clip(1-y*11))*w+.041*cos(3*a+y*22));
           row.push(pt(.012*sin(y*17)+r*sin(a),y,r*cos(a)+.008*sin(y*28+v),512*i/N,502-727*y))
         }
         if(last)link(last,row,i=>246+24*sin(i*TAU/N+.7)-24*clip(y*6-2));
@@ -2140,7 +2157,7 @@ function oakShape(v,part,far){
         grid(1,1,sprays);
         for(let j=0;j<sprays;j++){
           const a=2.4*j+phase,b=1.87*(randLeaf()-.5),p=surface(a,b);
-          const len=.102+.045*randLeaf(),q=randLeaf()*PI;
+          const len=.1+.041*randLeaf(),q=randLeaf()*PI;
           const normal=[sin(a)*cos(b),sin(b),cos(a)*cos(b)];
           const side=[cos(a)*cos(q)-sin(a)*sin(b)*sin(q),cos(b)*sin(q),-sin(a)*cos(q)-cos(a)*sin(b)*sin(q)];
           const tile=floor(randLeaf()*16);
@@ -2152,16 +2169,16 @@ function oakShape(v,part,far){
     // A broad arch with small windows of sky between the main forks.
     const point=(a,r,y,w)=>[sin(a)*r,y,cos(a)*r,w];
     for(let i=0;i<7;i++){
-      const a=1.43+i*.81+(i===6 ? .49 : 0)+.084*sin(2*i+v),lift=.056*sin(i*4.3+v);
-      const base=.312+.037*(i%4)+.018*sin(v+i)+(i===6 ? .06 : 0);
-      const L=.432+.039*sin(i*3.75+v),Y=.638+lift;
-      const joint=point(a+.12,.254,base+.101+.027*cos(2*i+v),.026);
-      const end=point(a,L,Y,.013);
-      bough([point(a,.045,base,.052),point(a-.07,.165,base+.041,.037),joint,
-             point(a-.04,.315,base+.112-.019*cos(i*2+v),.021),
-             point(a-.09,L-.054,Y-.063,.015),end],9);
-      const top=point(a+.37,L*.72,Y+.131,.01);
-      bough([joint,point(a+.28,.284,Y-.04,.016),top],7);
+      const a=1.43+i*.81+(i===6 ? .49 : 0)+.084*sin(2*i+v);
+      const base=.478+.018*(i%4)+.013*sin(v+i)+(i===6 ? .035 : 0);
+      const L=.433+.036*sin(i*3.75+v),Y=.655+.054*sin(i*4.3+v);
+      const joint=point(a+.12,.263,base+.070+.022*cos(2*i+v),.024);
+      const end=point(a,L,Y,.012);
+      bough([point(a,.067,base,.052),point(a-.064,.174,base+.029,.038),joint,
+             point(a-.059,.332,base+.089-.024*cos(i*2+v),.019),
+             point(a-.09,L-.046,Y-.039,.014),end],9);
+      const top=point(a+.37,L*.74,Y+.131,.01);
+      bough([joint,point(a+.28,.281,Y+.004,.014),top],7);
       // A few live shoots break up the bare lower forks.
       if(part==='fringe'&&i%2===0){
         grid(1,1,3);
@@ -2178,12 +2195,12 @@ function oakShape(v,part,far){
     }
     for(let i=0;i<3;i++){
       const a=i*TAU/3+.7*v;
-      const tip=point(a,.124,.874+.032*sin(a),.012);
-      bough([[0,.488,0,.082],point(a-.3,.044,.63,.052),point(a+.37,.093,.735,.029),tip],10);
-      tuft(...tip.slice(0,3),.186,.131,i+14)
+      const tip=point(a,.124,.856+.022*sin(a),.009);
+      bough([[0,.493,0,.072],point(a-.3,.044,.612,.048),point(a+.37,.091,.721,.024),tip],10);
+      tuft(...tip.slice(0,3),.175,.119,i+14)
     }
-    for(const [a,y,r] of [[-1.19,.273,.031],[.91,.307,.029],[-.66,.443,.022],[2.75,.298,.032],[2,.45,.03]]){
-      bough([point(a,.074,y,r*1.6),point(a,.134,y+.014,r*1.09),point(a+.12,.162,y+.033,r*.82)],12,true)
+    for(const [a,y,r] of [[-1.24,.451,.026],[.95,.456,.024],[-.41,.497,.021],[2.62,.45,.026],[1.85,.472,.018]]){
+      bough([point(a,.101,y,r*1.46),point(a,.153,y+.015,r*1.1),point(a+.051,.188,y+.034,r*.85)],12,true)
     }
   });
   shape.uv=new Float32Array(uv);
@@ -2255,18 +2272,22 @@ function tree(o,mode=0){
   const paint=oakGrain,mist=0;
   if(range<23&&along+r*2.7>0&&abs(side)<r*2.7+max(0,(along+r*2.7)*cp+camY*sp)*W*.5/F){
     for(let i=0;i<7;i++){
-      let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
+      const a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=rootSpan(seed,i);
       if(!visible({x:o.x+1.39*r*dx,z:o.z+1.39*r*dz},1.06*r,1.61))continue;
       let last;
-      const count=far?4:7;
-      for(let j=0;j<=count;j++){
-        const s=j/count,off=.18*sin(s*8+i),step=mix(.77*r,length,s);
-        const x=step*dx+off*dz,z=step*dz-off*dx,b=r*(.31-.263*s);
-        const high=.78*(1-s)**3+.16*(1-s)+.052*sin(s*13+i)-1.5*ease((range-16)/7);
+      // Each buttress sinks into the soil before a running foot can reach
+      // it. Only a flat, tapering streak of bark continues past that point.
+      const show=1-ease((range-16)/7);
+      for(let j=0;j<=10;j++){
+        const s=min(1,j/6),tip=max(0,(j-6)/4);
+        const span=.79+.55*s+(length-1.34)*tip;
+        const off=r*.076*sin(span*7+i)*show,step=r*mix(.73,span,show);
+        const x=step*dx+off*dz,z=step*dz-off*dx,b=r*(.311-.174*s-.137*tip);
+        const high=r*.696*(1-s)**1.16*(1+.08*sin(i+8*s))*show;
         const row=[];
         for(let l=0;l<=6;l++){
           const ang=l*PI/6,d=cos(ang)*b;
-          const p=woodPoint(x+d*dz,high+sin(ang)*b*.85-.06,z-d*dx,l*19+seed*13,506-step*47+i*3);
+          const p=woodPoint(x+d*dz,high*(sin(ang)-.038),z-d*dx,l*19+seed*13,506-step*47+i*3);
           row.push(p);
           if(l&&j){
             let k=.81+.18*sin(ang);
@@ -2392,16 +2413,17 @@ function stamp(shape,o,a=0,ink=2,scale=o.h){
 }
 // Exact small-box occlusion test against already rasterized surfaces. Stop at
 // the first uncovered sample. Never infer visibility from just four corners.
-function behindTrunk(o,r,h){
+function behindTrunk(o,r,h,lo=0){
   h+=o.base||0;
   const dx=o.x-camX,dz=o.z-camZ,d=-dx*sn-dz*cs,side=dx*cs-dz*sn;
-  const near=(d-r)*cp+(camY-h)*sp,far=(d+r)*cp+camY*sp;
+  const near=(d-r)*cp+(camY-h)*sp,far=(d+r)*cp+(camY-lo)*sp;
   if(near<=.125)return false;
   const left=max(0,floor(W*.5+(side-r)*F/(side<r?near:far)));
   const right=min(W-1,ceil(W*.5+(side+r)*F/(side< -r?far:near)));
   const peak=h>camY?d-r:d+r;
   const top=max(0,floor(cy-F*(peak*sp+(h-camY)*cp)/(peak*cp+(camY-h)*sp)));
-  const bot=min(H-1,ceil(cy-F*((d-r)*sp-camY*cp)/((d-r)*cp+camY*sp)));
+  const foot=lo>camY?d+r:d-r;
+  const bot=min(H-1,ceil(cy-F*(foot*sp+(lo-camY)*cp)/(foot*cp+(camY-lo)*sp)));
   if(right<left||bot<top)return true;
   const bound=1/near;
   if(depth[top*W+left]<=bound||depth[bot*W+right]<=bound)return false;
@@ -2425,7 +2447,8 @@ function drawStill(){
     // tilting the lens cannot cause an isolated crown to appear in the mist.
     const d=hypot(o.x-camX,o.z-camZ);
     if(d>=treeFar)continue;
-    const strength=min(119,floor(120*ease((d-treeClear)/(treeFar-treeClear))));
+    const haze=clip((d-treeClear)/(treeFar-treeClear));
+    const strength=min(119,floor(120*haze*(1.68-.68*haze)));
     treeInk=strength?16+2*strength:0;
     const alpha=barkOpacity(o);
     if(alpha>=1)tree(o);
@@ -2655,7 +2678,7 @@ function rim(o,list,count){
 function paths(){
   obstacles.push({...home,r:1.55});
   for(const o of trees){
-    const r=o.r*1.22+.43;
+    const r=!o.kind&&!o.spruce?o.r*1.5+.54:o.r*1.22+.43;
     if(hypot(o.x,o.z)<bounds+r)obstacles.push({x:o.x,z:o.z,r})
   }
   for(const o of shrooms)obstacles.push({x:o.x,z:o.z,r:.55+.47*o.h,cap:true});
