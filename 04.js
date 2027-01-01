@@ -937,7 +937,10 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
       if(q<=depth[i])continue;
       const D=1/q,U=u*D,V=v*D;
       let pigment;
-      if(surface!==loam) pigment=sampleGround(surface,U,V,511,9);
+      if(surface===oakFringe){
+        pigment=surface[((floor(V)&511)<<9)+(floor(U)&511)];
+        if(!(pigment&0x80000000))continue
+      }else if(surface!==loam) pigment=sampleGround(surface,U,V,511,9);
       else {
         const x=floor(U),j=floor(V),a=x&511,b=j&1023;
         const s=a<256?a:511-a,t=b<512?b:1023-b;

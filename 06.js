@@ -639,6 +639,7 @@ function groundLight(){
     }
     const {x,z}=tree,r=tree.spruce?tree.r*1.6:tree.r;
     if(tree.spruce)dab(x,z,tree.r*2.75,tree.r*3.2,137);
+    else dab(x-1.2,z+.5,tree.h*.68,tree.h*.49,61);
     dab(x,z,r*3.1,r*2.7,78);
     dab(x,z,r*1.88,r*1.91,111);
     for(let j=0;j<175;j++){
@@ -1113,6 +1114,8 @@ function copses(){
     const valley=z< -70&&abs(x)<22;
     plant(x,z,valley?'pine':kind,(valley?.4:.72)+.35*pick())
   }
+  paintOak();
+  for(const o of trees)if(!o.kind&&!o.spruce)growOak(o);
   for(const t of trees)if(hypot(t.x,t.z)>25.5&&hypot(t.x,t.z)<bounds+5){
     const a=under()*TAU;
     for(let i=0;i<3;i++){
@@ -1187,7 +1190,7 @@ function footRadius(t){
 function bankRoom(p,t){
   const gap=length2(p,t)-.65*p.h;
   if(gap<footRadius(t)+1.23)return false;
-  if(!t.kind&&!t.spruce)return gap>2.34*t.r+.32;
+  if(!t.kind&&!t.spruce&&gap<=2.34*t.r+.32)return false;
   // A low bush fits under an overhanging spray. A tall one must clear
   // the full crown. Allow for the lifted tips when the mole pushes through.
   const top=(p.kind==='lime'?.81:.91)*p.h+.17;
@@ -1967,40 +1970,216 @@ function groveTree(o){
     stamp(template(key,()=>youngTree(o.kind,o.variant,false,far)),o,o.a)
 }
 
-// Broad, scalloped crowns above the old buttress roots. A shared cool green
-// wash picks up the same painted leaf strokes as the younger trees.
-let highLeaves;
-function oldCrown(variant){
-  const key='high'+variant;
+// The old forest sites retain their original spacing and root footprints.
+// A squat hollow oak grows to just over four trunk diameters in height.
+let oakGrain,oakHide,oakLeaves,oakFringe;
+function growOak(o){
+  o.h=o.r*8.6;
+  o.variant=floor(o.seed*19)%4;
+  o.a=atan2(-o.x,-o.z)+.49*sin(o.seed*9);
+  o.crown=.74*o.h;
+  o.low=.218*o.h;
+  o.ceiling=[{x:o.x,z:o.z,r:.27*o.h,h:o.low-1.47},
+             {x:o.x,z:o.z,r:o.crown,h:.351*o.h-1.47}];
+}
+function paintOak(){
+  oakGrain=woodWash(823,[0x341e25,0x854425,0x1b1019,0xe29b47,0x421920,0xaaa150,0xffc674]);
+  const R=rand(1634);
+  // Long bands of ochre in the dark bark bend away from the hollows.
+  const eyes=[[256,242,22,36],[247,358,9,13],[294,173,10,16],[91,207,16,24],
+    [152,331,11,18],[409,254,21,30],[386,137,9,14],[482,365,8,12]];
+  oakHide=new Uint32Array(512*512);
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    let u=x+5*sin(y*.055+1.6*sin(x*TAU/128))+2*cos(y*.13),d=4;
+    for(const [a,b,w,h] of eyes){
+      const v=(y-b)/h,z=(x-a)/w+.14*v+.05*sin(y*.13);
+      const n=v*v+z*z;
+      if(n>11)continue;
+      u-=w*.87*z/(.32+n);
+      d=min(d,sqrt(n)+.03*sin(.19*y+.042*x)+.021*sin(.27*x)+.055*R())
+    }
+    const line=cos(TAU*u/23.27+.54*sin(TAU*u/64)+.51*sin(y*.036));
+    let p=oakGrain[y*512+(floor(u)&511)];
+    p=blend(p,color(line>0?0xdf8a3d:0x230f18),.56*abs(line)**3*(.54+.46*R()));
+    if(d<1.46){
+      const rim=blend(color(0x995431),color(0xffda8b),.54+.21*sin(x*.15)+.15*R());
+      const dark=blend(color(0x100c16),color(0x3c1915),.44*d*d);
+      p=d<1?dark:blend(p,rim,(d<1.22?.87:.42)*(.77+.23*R())*clip((1.46-d)*7))
+    }
+    oakHide[y*512+x]=p
+  }
+  // Shorter, irregular strokes on the side limbs.
+  const rings=oakGrain;
+  oakGrain=rings.map((ink,i)=>{
+    const x=i&511,y=i>>9;
+    return rings[(i&~511)+((x+floor(6*sin(.09*y+sin(x*.06))+3*R()))&511)]
+  });
+  // Opposite pairs of rounded brush strokes on curved twigs. Paint the
+  // same motif on the crowns and on open sprays that break their outline.
+  const paper=document.createElement('canvas');
+  paper.width=paper.height=512;
+  const g=paper.getContext('2d');
+  function sprig(x,y,k,a,ink){
+    g.save();g.translate(x,y);g.rotate(a);g.scale(k,k);
+    g.strokeStyle='#1a462c';g.lineWidth=2.2;
+    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-3,-34,3,-58);g.stroke();
+    g.fillStyle=ink;
+    function petal(x,y,a,l){
+      g.save();g.translate(x,y);g.rotate(a);g.scale(l,l);
+      g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-9,-7,-9,-24,0,-24);
+      g.bezierCurveTo(9,-24,8,-6,0,0);g.fill();g.restore()
+    }
+    for(let i=0;i<4;i++)for(let s of [-1,1])
+      petal(i<3?-1:1,-6-13*i-R()*3,s*(1.17-.141*i+.17*R()),.83+.24*R());
+    petal(2,-54,.12,.87);g.restore()
+  }
+  const pixels=()=>new Uint32Array(g.getImageData(0,0,512,512).data.buffer);
+  const hues=['#104935','#135137','#247049','#398651','#529558','#16472d','#2d7240'];
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++)sprig(64+128*i,111+128*j,1.22,.13*sin(i+5*j),hues[(4*j+i)%7]);
+  oakFringe=pixels();
+  g.fillStyle='#629654';g.fillRect(0,0,512,512);
+  for(let i=0;i<560;i++){
+    g.fillStyle=['#86aa56','#447d43','#28623b','#90bb65'][i%4];
+    g.globalAlpha=.18;g.beginPath();g.arc(R()*512,R()*512,12+R()*32,0,TAU);g.fill()
+  }
+  g.globalAlpha=1;
+  for(let j=0;j<6;j++)for(let i=0;i<12;i++){
+    const x=(i+.5*(j%2)+.32*R())*512/12,y=62+j*70+R()*27;
+    const k=.95+R()*.38,a=.95*(R()-.5)+.46*sin(x*.032),ink=hues[floor(R()*7)];
+    for(const off of [0,-512,512])sprig(x+off,y,k,a,ink)
+  }
+  oakLeaves=pixels();
+  for(let i=0;i<oakLeaves.length;i++)oakLeaves[i]=blend(oakLeaves[i],color(R()>.5?0xffef99:0x14271c),R()*.085)
+}
+function oakShape(v,part,far){
+  const key='oak'+v+part+far;
   if(templates.has(key))return templates.get(key);
-  if(!highLeaves)highLeaves=mapleDyes[0].map(p=>blend(color(0x143d34),color(0x94b65f),
-    clip(((p&255)-54)/214)));
-  const uv=[],N=28,M=14;
+  const uv=[],pt=(x,y,z,u,w)=>{uv.push(u,w);return vertex(x,y,z)};
+  const link=(last,row,k)=>{
+    for(let i=1;i<row.length;i++)quad(last[i-1],last[i],row[i],row[i-1],floor(k(i)))
+  };
   const shape=template(key,()=>{
-    let last;
-    for(let j=0;j<=M;j++){
-      const b=PI*(j/M-.5),u=sin(b),v=cos(b),row=[];
-      for(let i=0;i<=N;i++){
-        const a=i%N*TAU/N,wave=v*(.087*sin(5*a+2*u+variant)+.06*cos(7*a-4*u));
-        const r=v*(.228+.013*variant)*(1+wave-.10*u);
-        const y=.795+.215*u+.033*v*cos(a+variant)+.14*wave;
-        row.push(vertex(r*sin(a)+.019*u,y,r*cos(a)));
-        uv.push(512*i/N,1+510*(1-j/M));
-        if(i&&j)quad(last[i-1],last[i],row[i],row[i-1],Math.round(235+31*u+11*wave))
+    if(part==='stem'){
+      const N=far?14:32;
+      let last;
+      for(const [y,size] of [[-.015,1.32],[.03,1.13],[.102,.96],[.18,.92],[.237,1.02],
+        [.30,.97],[.39,1.10],[.45,1.03],[.497,1.08],[.57,.82],[.64,.49],[.71,.12]]){
+        const row=[];
+        for(let i=0;i<=N;i++){
+          const a=(i/N-.5)*TAU,w=sin(a*7+y*12+v);
+          const r=.116*(size+(.057+.078*clip(1-y*11))*w+.041*cos(3*a+y*22));
+          row.push(pt(.012*sin(y*17)+r*sin(a),y,r*cos(a)+.008*sin(y*28+v),512*i/N,502-727*y))
+        }
+        if(last)link(last,row,i=>246+24*sin(i*TAU/N+.7)-24*clip(y*6-2));
+        last=row
       }
-      last=row
+      return
+    }
+    // Sweep each bent limb through a sequence of swollen joints. Parallel
+    // transport keeps the painted grain following the forks through bends.
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    function bough(path,n,cut=false){
+      if(part!=='arms')return;
+      let last,U=[1,0,0],s=0;
+      const N=far?max(4,n-4):n;
+      const at=t=>{
+        const i=floor(t),u=t-i;
+        const p=j=>path[clip(j,0,path.length-1)];
+        return p(i).map((b,j)=>{
+          const a=p(i-1)[j],c=p(i+1)[j],d=p(i+2)[j];
+          return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)))
+        })
+      };
+      const count=(path.length-1)*(far?1:3);
+      for(let l=0;l<=count;l++){
+        const t=l*(path.length-1)/count,[x,y,z,r]=at(t);
+        const before=at(max(0,t-.04)),after=at(min(path.length-1,t+.04));
+        const dir=unit(after.slice(0,3).map((q,i)=>q-before[i]));
+        if(!l&&abs(dir[0])>.86)U=[0,0,1];
+        const V=unit(cross(U,dir));U=cross(dir,V);
+        const ring=(radius,push)=>{
+          const row=[];
+          for(let i=0;i<=N;i++){
+            const a=i*TAU/N,d=radius*(1+.064*cos(a*3+2*t));
+            const offset=j=>d*(U[j]*sin(a)+V[j]*cos(a))+push*dir[j];
+            row.push(pt(x+offset(0),y+offset(1),z+offset(2),i/N*171+v*74,487-1360*s))
+          }
+          if(last)link(last,row,i=>push>0?push<r*.22?332:80:240+25*cos(i*TAU/N+.3));
+          last=row
+        };
+        s+=.061/(far?1:3);
+        ring(r,0);
+        if(cut&&l===count){ring(r*.68,.14*r);ring(.001,.24*r)}
+      }
+    }
+    function tuft(x,y,z,w,h,id){
+      if(part==='arms')return;
+      const phase=id*2.39+v,randLeaf=rand(id*283+122+v);
+      const surface=(a,b)=>{
+        const c=cos(b),s=sin(b),f=1+.15*sin(3*a+phase+2*s)*c+.125*cos(5*a+3*s)*c;
+        return [x+w*f*c*sin(a),y+h*(s+.21*c*sin(3*a+phase)+.2*c*cos(a)),z+w*.91*f*c*cos(a)]
+      };
+      if(part==='leaves'){
+        let prev;
+        const N=far?8:13,M=far?5:8;
+        for(let j=0;j<=M;j++){
+          const b=PI*(j/M-.5),row=[];
+          for(let i=0;i<=N;i++)row.push(pt(...surface(i*TAU/N,b),i/N*512,422-366*j/M+14*cos(phase)));
+          if(prev)link(prev,row,i=>247+40*sin(b)+11*cos(phase)+13*sin(i*TAU/N));
+          prev=row
+        }
+      }else{
+        for(let j=0;j<(far?12:38);j++){
+          const a=2.4*j+phase,b=1.87*(randLeaf()-.5),p=surface(a,b);
+          const len=.102+.045*randLeaf(),q=randLeaf()*PI;
+          const normal=[sin(a)*cos(b),sin(b),cos(a)*cos(b)];
+          const side=[cos(a)*cos(q)-sin(a)*sin(b)*sin(q),cos(b)*sin(q),-sin(a)*cos(q)-cos(a)*sin(b)*sin(q)];
+          const tile=floor(randLeaf()*16);
+          const leaf=(u,t)=>pt(...p.map((m,k)=>m+len*(normal[k]*(t-.27)+side[k]*u)),(tile%4+.5+u)*128,(floor(tile/4)+1-t)*128);
+          quad(leaf(-.49,.01),leaf(.49,.01),leaf(.49,.99),leaf(-.49,.99),floor(242+28*sin(b)+11*sin(a)))
+        }
+      }
+    }
+    // A broad arch with small windows of sky between the main forks.
+    const point=(a,r,y,w)=>[sin(a)*r,y,cos(a)*r,w];
+    for(let i=0;i<7;i++){
+      const a=1.43+i*.81+(i===6 ? .49 : 0)+.084*sin(2*i+v),lift=.056*sin(i*4.3+v);
+      const base=.312+.037*(i%4)+.018*sin(v+i)+(i===6 ? .06 : 0);
+      const L=.432+.039*sin(i*3.75+v),Y=.638+lift;
+      const joint=point(a+.12,.254,base+.101+.027*cos(2*i+v),.026);
+      const end=point(a,L,Y,.013);
+      bough([point(a,.045,base,.052),point(a-.07,.165,base+.041,.037),joint,
+             point(a-.04,.315,base+.112-.019*cos(i*2+v),.021),
+             point(a-.09,L-.054,Y-.063,.015),end],9);
+      const top=point(a+.37,L*.72,Y+.131,.01);
+      bough([joint,point(a+.28,.284,Y-.04,.016),top],7);
+      // A few live shoots break up the bare lower forks.
+      if(part==='fringe'&&i%2===0){
+        for(let j=0;j<3;j++){
+          const tile=(i+3*j+v)%16,lean=a+1.6*j;
+          const leaf=(u,t)=>pt(joint[0]+.109*(sin(lean)*t+cos(lean)*u),
+            joint[1]+.104*t,joint[2]+.109*(cos(lean)*t-sin(lean)*u),
+            (tile%4+.5+u)*128,(floor(tile/4)+1-t)*128);
+          quad(leaf(-.49,.01),leaf(.49,.01),leaf(.49,.99),leaf(-.49,.99),243)
+        }
+      }
+      tuft(...end.slice(0,3),.137+.017*sin(i+v),.096+.007*cos(i+v),i);
+      tuft(...top.slice(0,3),.148,.122,i+7)
+    }
+    for(let i=0;i<3;i++){
+      const a=i*TAU/3+.7*v;
+      const tip=point(a,.124,.874+.032*sin(a),.012);
+      bough([[0,.488,0,.082],point(a-.3,.044,.63,.052),point(a+.37,.093,.735,.029),tip],10);
+      tuft(...tip.slice(0,3),.186,.131,i+14)
+    }
+    for(const [a,y,r] of [[-1.19,.273,.031],[.91,.307,.029],[-.66,.443,.022],[2.75,.298,.032],[2,.45,.03]]){
+      bough([point(a,.074,y,r*1.6),point(a,.134,y+.014,r*1.09),point(a+.12,.162,y+.033,r*.82)],12,true)
     }
   });
-  shape.closed=true;shape.paint=highLeaves;shape.uv=new Float32Array(uv);
+  shape.uv=new Float32Array(uv);
+  shape.paint={stem:oakHide,arms:oakGrain,leaves:oakLeaves,fringe:oakFringe}[part];
+  shape.closed=part==='leaves'||part==='stem';
   return shape
-}
-function oldLimbs(variant){
-  for(let i=0;i<6;i++){
-    const a=2.4*i+variant,y=.44+.029*i,L=.13+.028*sin(3*a);
-    const bend=[L*.57*sin(a),y+.066,L*.57*cos(a)];
-    tube([0,y,0],bend,.019,.013,0x483628,7);
-    tube(bend,[L*sin(a),.75,L*cos(a)],.013,.005,0x49382b,7)
-  }
 }
 function tree(o,mode=0){
   if(o.kind){groveTree(o);return}
@@ -2011,36 +2190,19 @@ function tree(o,mode=0){
     fir(o,along,side,mode);
     return
   }
-  // The tall, fluted trunks used to end above the old edge of the frame.
-  // Test their canopy separately: it can be in view even with the stem offscreen.
-  if(!mode&&firVisible(along,side,.32*h,.42*h,1.08*h)&&!behindTrunk(o,.32*h,1.08*h)){
-    const variant=floor(seed)%3;
-    stamp(oldCrown(variant),o,seed);
-    stamp(template('limbs'+variant,()=>oldLimbs(variant)),o,seed)
-  }
-  if(!firVisible(along,side,r*2.7,-.08,h)||behindTrunk(o,r*2.7,h))return;
-  if((along-r*2.7)*sp-camY*cp>cy/F*((along+r*2.7)*cp+camY*sp))return;
-  place(x,0,z);
-  const far=along>14,n=distant(o)?11:far?21:32,paint=woods[floor(seed)%woods.length];
-  const mist=clip((along-8)*.026,0,.31);
-  let prev;
-  for(let [y,size] of [[-.08,1.31],[.39,1.18],[1.24,1.042],[2.5,1],[4.3,.96],[7.3,.89],[11,.77],[h*.66,.58],[h,.056]]){
-    const row=[],offset=sin(seed+y*.51)*.12+y*.038*cos(seed);
-    for(let i=0;i<=n;i++){
-      const a=i*TAU/n,wave=sin(a*7+seed+y*.18),swell=(.041+.071*max(0,1-y))*wave+.033*sin(3*a+seed);
-      const R=r*(size+swell);
-      let p=woodPoint(offset+sin(a)*R,y,cos(a)*R,seed*29+i/n*512+6*wave,491-51*y+7*sin(a*3+seed+y*.7)+5*wave);
-      row.push(p);
-      if(!prev||!i)continue;
-      let k=.94+.146*sin(a+.67)+.023*wave;
-      // The trunk is closed. Skip its rear-facing surface, except near the clip plane.
-      const u=prev[i-1],v=prev[i],w=row[i-1];
-      if(min(u[2],v[2],p[2])<0||(v[0]-u[0])*(p[1]-u[1])<(p[0]-u[0])*(v[1]-u[1]))woodFace(u,v,p,k,mist,paint);
-      if(min(u[2],p[2],w[2])<0||(p[0]-u[0])*(w[1]-u[1])<(w[0]-u[0])*(p[1]-u[1]))woodFace(u,p,w,k,mist,paint)
+  const far=dx*dx+dz*dz>propFar*propFar;
+  if(!firVisible(along,side,o.crown,-.04*h,1.14*h)||behindTrunk(o,o.crown,h*1.14))return;
+  const drawPart=name=>stamp(oakShape(o.variant,name,far),o,o.a);
+  if(firVisible(along,side,o.crown,o.low,1.14*h)){
+    if(firVisible(along,side,o.crown,.35*h,1.14*h)){
+      drawPart('leaves');drawPart('fringe')
     }
-    prev=row;
-    if((along-r*1.8)*sp+(y-camY)*cp>cy/F*((along+r*1.8)*cp+(camY-y)*sp))break
+    drawPart('arms')
   }
+  if(!firVisible(along,side,r*2.7,-.08,h*.74)||behindTrunk(o,r*2.7,h*.74))return;
+  drawPart('stem');
+  place(x,0,z);
+  const paint=oakGrain,mist=0;
   if(along<18&&along+r*2.7>0&&abs(side)<r*2.7+max(0,(along+r*2.7)*cp+camY*sp)*W*.5/F){
     for(let i=0;i<7;i++){
       let a=i*TAU/7+seed,dx=sin(a),dz=cos(a),length=r*(1.85+.43*sin(i*8+seed));
