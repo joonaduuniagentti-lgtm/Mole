@@ -321,15 +321,6 @@ function viewpoint(p){
   const lift=.135*ease((.39-pitch)/.344)*ease((reach-3.85)/1.53);
   cy=H*(inside?.633:.49+follow+lift)
 }
-// A trunk beyond a shortened arm cannot hide the player. Cut away
-// only an obstruction within the closest playable framing distance.
-function barkOpacity(o){
-  const x=o.x-you.x,z=o.z-you.z,u=x*sn+z*cs;
-  if(u<=0)return 1;
-  const side=x*cs-z*sn,behind=max(0,u-reach);
-  const gap=sqrt(side*side+behind*behind)-barkRadius(o);
-  return ease((gap-.045)/.205)
-}
 function project(x,y,z){
   return worldPoint(x,y+elevation(x,z),z)
 }
@@ -772,13 +763,6 @@ function tri(a,b,d,col){
       for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step)if(q>reliefDepth[i])reliefDepth[i]=q;
       continue
     }
-    if(glazeBark){
-      for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step)if(q>depth[i]){
-        if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
-        pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark;depth[i]=q
-      }
-      continue
-    }
     for(let i=y*W+left,end=y*W+right;i<end;i++,q+=step){
       if(q>depth[i]){pixels[i]=col;depth[i]=q;mesh[i]=treeInk?(treeInk+(edge===5?1:0)):edge}
     }
@@ -1047,14 +1031,7 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
       // vertical bark coordinate so the wash also follows clipped faces.
       if(offset===-1&&V<376)col=lerp8(col,0xff192a0c,(206*ease((376-V)/143))|0);
       if(offset===-2&&V<332)col=lerp8(col,0xff223119,(245*ease((332-V)/112))|0);
-      if(glazeBark){
-        // Resolve just the nearest surface of each stem. Do not accumulate
-        // opacity at the joins between roots and trunk or on its back faces.
-        if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
-        pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
-      }else{
-        pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;mesh[i]=treeInk||2
-      }
+      pixels[i]=mist?lerp8(col,0xffb7b9a2,mist):col;mesh[i]=treeInk||2
       depth[i]=q
     }
   }

@@ -511,7 +511,7 @@ function shore(){
       const a=i*2.39+shift,h=r*(i?.37+R()*.44:1),d=i?r*(1.73+i*.089):0;
       const u=pool.x+x+d*cos(a),v=pool.z+z+d*sin(a);
       if(poolDist(u,v)>.856||pads.some(p=>(p.x-u)**2+(p.z-v)**2<(.93*(p.h+h))**2))continue;
-      pads.push({x:u,z:v,h,a:a+R(),bloom:!i,cream:R()>.6,seed:floor(R()*4)})
+      pads.push({x:u,z:v,h,a:a+R(),bloom:!i,tone:R()>.6,seed:floor(R()*4)})
     }
   }
   // Plant ranks of slender leaves and little clusters of kingcups.
@@ -618,34 +618,48 @@ function prepareHerbs(){
   function paint(x,y,w,h,ang,hue){
     g.fillStyle=hue;g.beginPath();g.ellipse(x,y,w,h,ang,0,TAU);g.fill()
   }
-  function star(r,n,inset,shade){
-    g.fillStyle=shade;g.beginPath();
-    for(let i=0;i<2*n;i++){
-      const a=i*PI/n,k=r*(i%2?inset:.94+.11*R());
-      g.lineTo(sin(a)*k,-cos(a)*k)
+  // Only motifs documented in MUUTOKSET.md. Each second row is a second
+  // brush pass on the same flower, never a randomly assembled species.
+  function path(hue,x,y,...segments){
+    g.beginPath();g.moveTo(x,y);
+    for(const seg of segments){
+      if(seg.length===2)g.lineTo(...seg);
+      else if(seg.length===4)g.quadraticCurveTo(...seg);
+      else g.bezierCurveTo(...seg)
     }
-    g.closePath();g.fill()
+    g.closePath();g.fillStyle=hue;g.fill()
+  }
+  function washDown(top,mid,foot){
+    const fill=g.createLinearGradient(0,-48,0,46);
+    fill.addColorStop(0,top);fill.addColorStop(.43,mid);fill.addColorStop(1,foot);
+    return fill
   }
   for(let j=0;j<16;j++){
-    const i=j%8;
-    g.save();g.translate((j%4)*128+64,(j>>2)*128+64);g.rotate((R()-.5)*.24);
-    if(i===0||i===1){
-      // A three-lobed scarlet cup or a narrow violet crocus.
-      for(let k=-1;k<=1;k++)paint(k*18,-6+abs(k)*3,17,45,k*.48,i?'#392c64':'#a32a1d');
-      for(let k=-1;k<=1;k++)paint(k*19,-10+abs(k)*4,16,43,k*.46,i?'#6565b8':'#fa5d32');
-      g.beginPath();g.moveTo(-44,-16);
-      g.bezierCurveTo(-48,18,-15,47,0,47);g.bezierCurveTo(22,42,45,19,44,-20);
-      g.bezierCurveTo(25,-39,8,-21,8,-15);g.bezierCurveTo(-1,-33,-17,-32,-21,-17);
-      g.bezierCurveTo(-28,-26,-39,-23,-44,-16);
-      g.fillStyle=i?'#3f4196':'#ed331b';g.fill();
-      paint(1,2,20,37,.02,i?'#5450aa':'#ff421c');
-      for(let k=-1;k<=1;k++){
-        if(!i)paint(k*22,-24-5*(1-abs(k)),3.6,4.7,k*.27,'#551c21');
-        paint(k*23-4,9,3,18,k*.35,'#ffeaca39')
-      }
+    const i=j%8,second=j>=8;
+    g.save();g.translate((j%4)*128+64,(j>>2)*128+64);g.rotate((R()-.5)*.11);
+    if(i===0){
+      // 1000074986, cups below the shovel. Pale scalloped upper lip,
+      // three pin marks and a round, continuous bowl.
+      path(washDown('#ffb298','#fa3619',second?'#ff8b67':'#ff6032'),-54,-17,
+        [-54,-40,-38,-47,-30,-33],[-26,-49,-9,-51,-4,-38],
+        [4,-54,22,-46,25,-35],[39,-48,56,-36,53,-15],
+        [51,22,21,44,-2,44],[-28,43,-55,19,-54,-17]);
+      path(washDown('#f13516','#ee2812','#ff8d6033'),-53,-15,
+        [-50,-33,-34,-32,-29,-18],[-22,-32,-8,-27,-4,-16],
+        [4,-31,17,-32,23,-20],[36,-31,52,-26,52,-13],
+        [48,15,19,43,-2,43],[-29,39,-52,12,-53,-15]);
+      for(const [x,y] of [[-30,-28],[-6,-32],[22,-29]])paint(x,y,3.8,4.7,0,'#541b18')
+    }else if(i===1){
+      // 1000074986, indigo three-pointed corolla on a dark, narrow calyx.
+      path('#232811',-21,8,[-21,32,-14,44,-14,53],[-4,58,8,57,15,53],[14,34,23,26,23,6]);
+      path(washDown(second?'#9392da':'#575bb1','#43469c','#292557'),-46,-45,
+        [-35,-43,-21,-28,-14,-13],[-12,-34,-6,-49,1,-57],
+        [9,-51,14,-28,14,-14],[24,-33,36,-44,45,-47],
+        [45,-19,35,5,12,24],[4,24,-3,26,-12,23],[-36,6,-45,-18,-46,-45]);
+      path('#181f13',-18,34,[-19,24,-22,14,-22,7],[-9,23],[-3,7],[6,22],[22,7],[16,34])
     }else if(i===2){
-      // Many tiny rectangular end-strokes curl around the dandelion.
-      star(60,25,.77,'#516228');paint(0,0,52,53,0,'#80551e');
+      // Episode 029, clip 00:13. Concentric rows of short, square strokes.
+      paint(0,0,54,54,0,'#80551e');
       for(let k=6;k>0;k--){
         const count=k*5+4;
         for(let l=0;l<count;l++){
@@ -657,35 +671,49 @@ function prepareHerbs(){
       }
       paint(0,0,5,5,0,'#f3bb29')
     }else if(i===3){
-      // A spray of yellow cups with black tips and olive sepals.
-      paint(0,12,53,23,.02,'#41352b');
-      for(let k=-2;k<=2;k++){
-        paint(19*k,3*k*k-8,11.8,24,k*.48,'#49362b');
-        paint(18*k,3*k*k-3,10.8,23,k*.49,'#ffca28')
+      // Episode 029, 00:06 and 00:13. Dark rim, yellow fans and olive ovary.
+      paint(1,32,14,24,0,'#45521c');
+      path('#34282a',-54,1,[-53,-35,-28,-42,-1,-39],[32,-41,49,-29,54,-7],
+        [56,11,30,22,1,20],[-27,24,-51,18,-54,1]);
+      for(let k=-2;k<=2;k++)paint(18*k,4*k*k-9,11.4,23,k*.55,second?'#eeb529':'#f6c43a');
+      paint(0,8,31,9,.03,'#eeb224');
+      for(let k=-1;k<=1;k++)paint(k*8,13+2*abs(k),2.6,6,k*.31,'#45431f')
+    }else if(i===4){
+      // Episode 029, 00:06. Notched pink-red petals, white ring and five dots.
+      paint(0,0,25,24,0,'#932337');
+      for(let k=0;k<5;k++){
+        g.save();g.rotate(k*TAU/5+.09*R());
+        path(second?'#cf3858':'#d02943',-4,-9,[-15,-16,-31,-35,-21,-43],
+          [-15,-50,-8,-53,-3,-47],[0,-43],[7,-53,18,-51,25,-40],
+          [29,-29,17,-19,4,-9]);
+        paint(-10,-34,8,14,-.38,'#ff73882e');
+        paint(11,-14,3.6,4,.2,'#531422');g.restore()
       }
-      paint(0,18,31,9,.03,'#e79b1c');
-      for(let k=-1;k<=1;k++)paint(k*11,12+2*abs(k),3,5,k*.24,'#784928')
-    }else{
-      const n=[5,5,11,5][i-4],thin=i===6;
-      const tones=[['#972c4a','#c12946','#e73748','#9c2538'],['#b33b6a','#f571a5','#f993c4','#e26b94'],
-        ['#656abb','#d7d4ee','#fffae5','#a498c8'],['#2a4299','#416abe','#6f95e4','#435cb7']][i-4];
-      star(50,n,.4,tones[0]);
+      paint(0,0,12,12,0,'#ffefe0');paint(0,0,6,6,0,'#6f3022')
+    }else if(i===5){
+      // 1000074986, five straight pink points with violet ends.
+      for(let k=0;k<5;k++){
+        g.save();g.rotate(k*TAU/5+.036*R());
+        path(second?'#f587b9':'#f477a2',-18,-12,[-1,-58],[17,-12],[4,5],[-5,4]);
+        path('#ac5787',-7,-41,[-1,-58],[6,-41]);g.restore()
+      }
+      paint(0,0,17,17,.03,'#ffca3c');paint(-1,0,7,7,0,'#914217')
+    }else if(i===6){
+      // Episode 029, 00:13. Narrow round-ended white rays and ochre disc.
+      const n=second?13:12;
       for(let k=0;k<n;k++){
-        g.save();g.rotate(TAU*(k+.08*R())/n);
-        if(i===5){
-          g.fillStyle=tones[k%2?1:2];g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-27,-27,1,-57);
-          g.quadraticCurveTo(23,-33,0,0);g.fill()
-        }else{
-          paint(0,-29,thin?6:20,23+R()*6,.02,tones[1]);
-          paint(thin?-1:-7,-33,thin?5:12,18+R()*5,-.09,tones[2]);
-          paint(thin?1:7,-31,thin?4:11,20+R()*4,.13,tones[2]);
-        }
-        paint(-2,-18,thin?3:6,13,-.09,tones[3]);g.restore()
+        g.save();g.rotate((k+.12*R())*TAU/n);
+        paint(0,-32,7+R(),23+R()*4,.02,k%3?'#fff9ed':'#ede7f3');g.restore()
       }
-      paint(0,0,17,17,.03,i===4?'#76172d':'#886020');
-      paint(0,0,13,13,0,i===4?'#fff9e2':'#ffcb37');
-      if(!thin)paint(0,0,6,6,0,i===4?'#56202a':'#9f481f');
-      if(i===4)for(let k=0;k<5;k++)paint(20*cos(k*TAU/5),20*sin(k*TAU/5),4,4,0,'#521826')
+      paint(0,0,17,16,0,'#efa818');paint(-2,1,14,13,0,'#df9615')
+    }else{
+      // Episode 029, 00:22. Blue cluster just below the fern.
+      for(let k=0;k<5;k++){
+        g.save();g.rotate((k+.07*R())*TAU/5);
+        paint(0,-30,18+R(),22+R()*5,.05,'#537ce2');
+        paint(-4,-34,13,17,-.16,'#7ca6f1');g.restore()
+      }
+      paint(0,0,14,14,0,'#ffd13c')
     }
     g.restore()
   }
@@ -695,12 +723,39 @@ function prepareHerbs(){
     petalPaint[i]=(c&0xff000000)|(lerp8(c,k>0?0xffdbecff:0xff221424,abs(k)*256)&0xffffff)
   }
 }
-function bloomPrint(p,r,id,tilt,aspect){
+function bloomPrint(p,r,id,tilt,aspect,flex){
   const q=p[2],d=F*q*r;
   if(q<=0||q>8||d<.8||p[0]<-2*d||p[0]>W+2*d||p[1]<-2*d||p[1]>H+2*d)return;
   // At the limit one brush stroke is more stable than subpixel petals.
   if(d<3.6){
     dabPetal(p[0],p[1],q,.75*d,.75*d*aspect,tilt,color([0xf54b21,0x5d5ab3,0xffcb25,0xf6bd11,0xdb2540,0xf27fac,0xe8dfef,0x5d87e8][id%8]));
+    return
+  }
+  if(flex?.flat>0){
+    // Pivot the painted face from upright to level with the soil. Invert
+    // the projection row by row to retain its actual radius, also at a slope.
+    const delta=atan2(cp,sp)*flex.flat,S=sin(delta),C=cos(delta);
+    const X=cos(tilt)*64/r,Y=sin(tilt)*64/r;
+    const center=(id%4)*128+64+(((id>>2)*128+64)<<9);
+    const far=1/q,limit=d*(1.1+abs(p[0]-W*.5)/F+abs(p[1]-cy)/F)/max(.2,1-r*q);
+    const x0=max(0,ceil(p[0]-limit)),x1=min(W,ceil(p[0]+limit));
+    for(let y=max(0,ceil(p[1]-limit)),end=min(H,ceil(p[1]+limit));y<end;y++){
+      const denom=C*F-(cy-y)*S;
+      if(abs(denom)<.00001)continue;
+      const up=(p[1]-y)*far/denom,at=far+up*S;
+      if(abs(up)>r||at<=.125)continue;
+      const D=1/(at-min(at*.3,r*(.33-.27*flex.flat)));
+      let side=((x0-W*.5)*at-(p[0]-W*.5)*far)/F;
+      for(let k=y*W+x0,j=y*W+x1;k<j;k++,side+=at/F){
+        if(depth[k]>D)continue;
+        const u=side*X-up*Y,v=(-side*Y-up*X)/aspect;
+        if(abs(u)>63||abs(v)>63)continue;
+        const pigment=petalPaint[center+floor(u)+(floor(v)<<9)],alpha=pigment>>>24;
+        if(alpha<28)continue;
+        pixels[k]=alpha===255?pigment:lerp8(pixels[k],pigment,alpha);
+        if(alpha>95){depth[k]=D;mesh[k]=2}
+      }
+    }
     return
   }
   const a=cos(tilt)*64/d,b=sin(tilt)*64/d,D=q+q*q*r*.33;
@@ -752,7 +807,7 @@ function herbStem(id,form){
       }
     }
     const root=[0,0,0];
-    const head=(point,r,kind,j)=>buds.push({point,r,id:kind+8*(j%2),a:(R()-.5)*.55,b:kind<=1?1:.79+.19*R()});
+    const head=(point,r,kind,j)=>buds.push({point,r,id:kind+8*(j%2),a:(R()-.5)*.34,b:kind<=1?1:kind===2?.77:.83+.15*R()});
     const main=(t)=>[.048*t*t*(form?1:-1),t,.043*t*(.3+.7*t)];
     const stemColor=id===3?0x395429:id===2?0x536529:0x163a22;
     const line=(p,q,u,v)=>twigs.push({p,q,u,v});
@@ -847,16 +902,16 @@ function clearingPlants(){
   sprigs(2,[-1.58,3.68,1.383,.21],[-.63,4.31,.84,2.21]);
   sprigs(6,[-1.13,4.19,.88],[-1.91,3.29,.96]);
   // To the right an arc of scarlet and indigo in front of the path.
-  cups(1.05,4.73,1.04,1.016,-.52);
+  cups(1.74,4.73,1.04,1.016,-.52);
   sprigs(-1,[2.14,4.51,1.18], [.75,5.21,.95]);
-  sprigs(7,[.38,4.91,.73],[2.12,3.64,.88]);
+  sprigs(7,[.98,4.91,.73],[2.12,3.64,.88]);
   sprigs(3,[3.33,-3.68,2.38,.17],[4.32,-3.76,3.02,-.26],[-6.93,-3.44,2.81,.49]);
   sprigs(4,[2.54,-4.94,3.08,-.17],[4.28,-2.36,2.32,.08],[-5.34,-3.74,3.32,.17]);
   sprigs(6,[-4.11,-3.88,2.21],[-5.61,-2.06,1.56],[3.47,-3.39,1.29]);
   sprigs(7,[-4.45,-4.95,1.56],[1.78,-5.45,1.35]);
   sprigs(-1,[-4.71,-2.88,1.42],[3.92,-2.63,1.47],[4.87,-2.11,1.91]);
   cups(-3.85,-.16,1.13,.91,-1.06);
-  cups(-.52,7.05,1.38,1.07,-.04);
+  cups(-2.04,7.05,1.38,1.07,-.04);
   cups(7.5,2.95,1.49,1.01,2.25);
   for(const [x,z,a] of [[-5.67,3.82,1.1],[4.82,6.51,-1],[-4.3,7.54,.56],
       [6.66,-6.32,2.24],[-4,-7.55,1.27],[7.54,.01,-1.46],[-8.23,-.93,2.3]]){
@@ -865,22 +920,6 @@ function clearingPlants(){
     put(x-sin(a)*.5,z+cos(a)*.5,1.33+rng()*.31,-1,a);
     put(x-cos(a)*.8,z-sin(a)*.8,.85+rng()*.44,rng()>.5?2:7,a-.54)
   }
-}
-// Let tall stems make room for the view. A fixed world-space threshold
-// can hide the face in the last step up to a plant. Use the actual ray
-// through the mole's waist, including on the slope of a hill.
-function openSight(o){
-  const x=o.x-camX,z=o.z-camZ,d=-x*sn-z*cs;
-  if(d< -2||d>reach+.75)return o.h;
-  const near=clip(d/reach),pan=(you.x-camX)*cs-(you.z-camZ)*sn;
-  const side=abs(x*cs-z*sn-near*pan);
-  const spread=o.id<0?.77:o.id<3?.25:.41;
-  const across=ease((spread*o.h+.98-side)/.82);
-  if(!across)return o.h;
-  const low=camY-reach*sp/cp-.69;
-  const cap=mix(camY-.18,low,near)-o.base;
-  const weight=across*ease((reach+.58-d)/.84)*ease((d+2)/1.7);
-  return mix(o.h,clip(cap*.855,.14*o.h,o.h),weight)
 }
 // Only uncache the backdrop on the first step into a spray. Vegetation
 // which is still yielding is drawn over it until the next camera move.
@@ -893,13 +932,13 @@ function drawHerbs(dynamic=false){
       if(o.flex){movingHerbs.push(o);continue}
     }
     if(!o.flex&&(!visible(o,o.h*.82,o.h*1.27)||behindTrunk(o,o.h*.82,o.h*1.27)))continue;
-    const h=openSight(o);
+    const h=o.h;
     stamp(o.motif,o,o.a,2,h);
     const c=cos(o.a)*h,s=sin(o.a)*h;
     for(const {point:[u,y,v],r,id,a,b} of o.motif.buds){
       const x=o.x+u*c+v*s,z=o.z+v*c-u*s;
       const p=o.flex?bentPoint(o,x,y*h,z):worldPoint(x,y*h+o.base,z);
-      bloomPrint(p,r*h,id,a+(o.flex?o.flex.angle*(o.flex.nx*cs-o.flex.nz*sn):0),b)
+      bloomPrint(p,r*h,id,a+turnWithStem(o),b,o.flex)
     }
   }
 }
@@ -915,6 +954,7 @@ function plantBeds(){
       rootGrid.get(cell).push(o);
       const seed=sin(21*o.x+7*o.z);
       o.spring={span:o.h*spread,tips:flowerTips(o,group),grows:group===garden,
+        flower:group===herbs&&o.id>=0||group===woodBeds||group===plants||group===garden||group===spires||group===lace||!!o.stars,
         k:rate*(1+.085*seed),lean,cached,side:seed>0?1:-1,
         x:0,z:0,vx:0,vz:0,dx:0,dz:0,load:0,hold:0,pressed:false};
     }
@@ -922,6 +962,7 @@ function plantBeds(){
   // Give the main stem a smaller movement than the individual shoots.
   clearingPlants();
   bed(herbs,.55,14,1.08);
+  bed(woodBeds,.62,15,1.08);
   bed(refugeBeds,.7,14,.97);
   bed(scrub,.59,15,.052);
   bed(shrubs,.63,22,1.31);bed(docks,.70,13,.99);bed(ferns,.78,15,.98);
@@ -940,6 +981,12 @@ function bellBranch(variant,i){
 function flowerTips(o,group){
   const tips=[],h=o.h;
   if(group===herbs)return o.touches;
+  if(group===woodBeds){
+    const c=cos(o.a)*h,s=sin(o.a)*h;
+    for(const [x,y,z] of paintBed(o.variant,true).marks)
+      tips.push([x*c+z*s,y*h,z*c-x*s,marginRadius(o.variant)*h]);
+    return tips
+  }
   if(group===bells){
     const c=cos(o.a),s=sin(o.a);
     for(let i=0;i<3;i++){
@@ -1095,11 +1142,11 @@ function sway(dt,px,pz,mx,mz){
     if(magnitude){
       b.nx=b.x/magnitude;b.nz=b.z/magnitude;
       b.angle=min(1.43,b.lean*magnitude);
-      // Light contact only turns the flower. As the stem lies down
-      // fold the whole spray towards the soil, using one compression
-      // for all petals regardless of their distance from the walker.
-      b.fold=o.bush?0:1.6*ease((magnitude-.74)/.26)/o.h;
-      b.flat=o.bush?0:ease((magnitude-.73)/.26)
+      b.flat=o.bush?0:ease((magnitude-.73)/.26);
+      // A laid stalk spans its full length along the ground. Keep the
+      // calibrated bluebell/foliage folds and the same spring on release.
+      if(b.flower)b.angle=mix(b.angle,1.51,b.flat);
+      b.fold=o.bush||b.flower?0:1.6*ease((magnitude-.74)/.26)/o.h;
     }
   }
 }
@@ -1147,22 +1194,9 @@ function bendRig(o){
   rig=o.flex?(x,y,z)=>bentPoint(o,ox+x*oc+z*os,oy+y*sc,oz+z*oc-x*os):
     o.base?(x,y,z)=>worldPoint(x,y+(y<=0?elevation(x,z):o.base),z):null
 }
-// Make tall foreground flowers yield to the line of sight. Keep the
-// roots fixed, including on an uphill pan. Bushes still conceal the mole.
-function foregroundHeight(o){
-  const x=o.x-camX,z=o.z-camZ,d=-x*sn-z*cs;
-  if(d< -1.7||d>reach-1)return o.h;
-  const side=abs(x*cs-z*sn),w=.6*o.h;
-  if(side>w+1.04)return o.h;
-  const near=ease((3.1-d)/2);
-  const width=ease((w+.46+.58*near-side)/.86);
-  const k=width*ease((reach-1-d)/1.35)*ease((d+1.7)/1.2);
-  const clearance=camY-(o.base||0)-max(0,d)*sp/cp-.44;
-  return mix(o.h,clip(clearance*.82,.23*o.h,o.h),k)
-}
 function flowering(o,growth=1){
   bendRig(o);
-  flowers(o.x,o.z,foregroundHeight(o),o.col,o.n,o.a,growth);
+  flowers(o.x,o.z,o.h,o.col,o.n,o.a,growth,turnWithStem(o),o.flex);
   rig=null
 }
 // Arching blades and two velvet cattails; all three views of the clump
@@ -1200,7 +1234,7 @@ function cattails(k,detail){
     }else tube(at(y-.16),at(y+.075),.057,.05,ink,4)
   }
 }
-function waterlily(k,bloom,cream,detail){
+function waterlily(k,bloom,tone,detail){
   const dye=[0x658736,0x6a913b,0x7c9b3b,0x587f38][k];
   const p=vertex(0,.044,0),n=detail?28:17;
   const point=(u,h,r)=>vertex(sin(u)*r,h,cos(u)*r);
@@ -1221,17 +1255,17 @@ function waterlily(k,bloom,cream,detail){
     prev=[top,rim,base]
   }
   if(!bloom)return;
-  // Two overlapping whorls of cupped, rosy petals around saffron stamens.
+  // Episode 028, 00:50 of the supplied excerpt. Ivory buds with ochre at the base.
   for(let i=0;i<15;i++){
     const up=i>=9,a=up?TAU*(i+.22)/6:TAU*i/9;
     const r=up?.348:.568,h=(up?.54:.38)+.042*sin(7*a+k);
     const root=vertex(0,.06,0),tip=point(a,h,r);
     const left=point(a-.39,h*.41,r*.61),right=point(a+.39,h*.41,r*.61);
     const heart=point(a,h*.39,r*.42);
-    const shade=cream?0xf9cb9b:0xf295a0;
-    const pink=cream?0xffefb8:0xffccc7;
-    tri(root,left,heart,color(shade));tri(root,right,heart,color(pink));
-    tri(left,tip,heart,color(pink));tri(right,tip,heart,color(0xfffcde))
+    const shade=tone?0xeac88e:0xe6bf78;
+    const ivory=tone?0xffefc8:0xfff6d5;
+    tri(root,left,heart,color(shade));tri(root,right,heart,color(ivory));
+    tri(left,tip,heart,color(ivory));tri(right,tip,heart,color(0xfffcde))
   }
   ball(0,.31,0,.19,.093,.19,0xf5a017,detail?9:5);
   if(detail)for(let i=0;i<9;i++){
@@ -1252,13 +1286,13 @@ function riverside(){
   for(const o of rushes){
     if(!visible(o,o.h*.65,o.h*1.18))continue;
     const near=F*project(o.x,0,o.z)[2]*o.h>82;
-    stamp(template('reed'+o.seed+near,()=>cattails(o.seed,near)),o,o.a,2,foregroundHeight(o))
+    stamp(template('reed'+o.seed+near,()=>cattails(o.seed,near)),o,o.a,2,o.h)
   }
   for(const o of pads){
     if(!visible(o,o.h*1.11,o.h*.59))continue;
     const near=F*project(o.x,0,o.z)[2]*o.h>29;
-    const id='lily'+o.seed+o.bloom+o.cream+near;
-    stamp(template(id,()=>waterlily(o.seed,o.bloom,o.cream,near)),o,o.a)
+    const id='lily'+o.seed+o.bloom+o.tone+near;
+    stamp(template(id,()=>waterlily(o.seed,o.bloom,o.tone,near)),o,o.a)
   }
   rig=null;place()
 }
@@ -1526,7 +1560,7 @@ function dock(variant){
   place()
 }
 function bluebells(variant,near){
-  const blue=[0x9197cd,0x9b85bc,0x8489c9];
+  const blue=[0x7577cd,0x686bc4,0x737ccc];
   edge=12;
   // Sample the lower arc too, so side stems stay joined as the bell bows.
   for(let i=0;i<5;i++){
@@ -1574,39 +1608,18 @@ function dabPetal(u,v,q,a,b,ang,pigment){
     }
   }
 }
-function petals(x,y,z,r,col,n,theta,tilt){
-  const [u,v,base]=vertex(x,y,z),rad=F*base*r,q=base+base*base*r*.69;
-  if(base<=0||q>8||rad<.45||u< -2*rad||u>W+2*rad||v< -2*rad||v>H+2*rad)return;
-  const daisy=n>7,pink=col===0xc45c84||col===0xee6066;
-  const ochre=col===0xf5bd29,cs=cos(tilt),sn=sin(tilt),squash=.82+.155*cos(theta*3.1);
-  if(col===0xf44321||col===0xf56b44||col===0x5359a6){
-    // Cup-shaped blooms open outwards, exposing the small ochre hearts.
-    const blue=col===0x5359a6,lean=tilt*.23;
-    dabPetal(u,v+rad*.18,q,rad*.86,rad*.68,lean,color(blue?0x393e89:0xe2411d));
-    for(let i=-1;i<=1;i++){
-      const dx=rad*(i*.55-.07),dy=rad*(i===0?-.34:-.14);
-      dabPetal(u+dx,v+dy+dx*lean,q,rad*.389,rad*.818,lean+i*(blue?.52:.29),tint(col,i===0?1.06:.93));
-      if(!blue)dabPetal(u+.64*dx,v-.61*rad+dx*lean,q,rad*.071,rad*.097,lean,color(0x651e26))
-    }
-    return
-  }
-  if(rad>1.45)for(let i=0;i<n;i++){
-    const a=i*TAU/n+theta+.057*sin(i*8+theta),len=rad*(.58+.066*sin(i*2.1+theta));
-    const dx=cos(a),dy=sin(a)*squash;
-    dabPetal(u+len*(dx*cs-dy*sn),v+len*(dy*cs+dx*sn),q,len*.89,
-      rad*(daisy?.144:.33)*(.95+.099*cos(i*2+theta)),atan2(dy,dx)+tilt,
-      tint(col,.955+.054*sin(i*3+theta)))
-  }
-  const cr=max(.76,rad*(pink?.354:ochre?.415:.303));
-  if(pink)dabPetal(u,v,q,cr*1.2,cr*1.17*squash,tilt,color(0x9d3341));
-  dabPetal(u,v,q,cr,cr*squash,tilt,color(rad<1.46?col:pink?0xffeed9:ochre?0x985922:0xe9a223));
-  if(rad>6){
-    dabPetal(u,v,q,cr*.43,cr*.43,0,color(pink?0x692e29:0xae621d));
-    if(rad>12)for(let i=0;i<7;i++){
-      const a=i*TAU/7+theta;
-      dabPetal(u+cr*.72*sin(a),v+cr*.62*cos(a),q,rad*.05,rad*.047,0,color(pink?0xc47055:0xffdd66))
-    }
-  }
+// A colour key selects a source drawing, including for the watered bed.
+const flowerPrint=new Map([
+  [0xf44321,0],[0xf56b44,8],[0x5359a6,1],[0x7771bd,9],
+  [0xf5bd29,3],[0xffdf46,11],[0xee6066,4],[0xc45c84,12],
+  [0xd95c8e,5],[0xfffcdd,6],[0x839dd8,7],[0x849fde,15]
+]);
+function turnWithStem(o){
+  const b=o.flex;
+  if(!b)return 0;
+  const along=b.nx*sn+b.nz*cs,side=b.nx*cs-b.nz*sn;
+  const a=b.angle,pitch=atan2(sp,cp)+atan2(cp,sp)*b.flat;
+  return atan2(sin(a)*side,cos(a)*cos(pitch)-sin(a)*along*sin(pitch))
 }
 // Variable-width ribbons replace polygonal tubes for the fine flexible stems.
 function reed(a,b,r,s,col){
@@ -1617,7 +1630,8 @@ function reed(a,b,r,s,col){
   const u=max(.54,F*p[2]*r),v=max(.49,F*q[2]*s);
   quad(at(p,u,-1),at(p,u,1),at(q,v,1),at(q,v,-1),color(col))
 }
-function flowers(x,z,h,col,n,a,stage=1){
+function flowers(x,z,h,col,n,a,stage,turn,flex){
+  const id=flowerPrint.get(col);
   const breeze=(sin(1.37*t+.49*x+.31*z)*.043+sin(2.33*t+a)*.014)*
     ease((225-(x-camX)**2-(z-camZ)**2)/112);
   const size=F*project(x,0,z)[2]*h,near=size>45;
@@ -1634,15 +1648,16 @@ function flowers(x,z,h,col,n,a,stage=1){
         reed(mid,tip,.011,.008,0x38582b);
         if(h>.65)leaf(...mid,b+.83,.183*length,.041*length,0x496b32)
       }else reed(base,tip,.013,.008,0x476432);
-      const daisy=col===0xfffcdd;
-      if(stage>.23)petals(u,y,v,h*(daisy?.166:.149)*(1+.18*phase)*clip((stage-.23)*1.5),
-        col,daisy?10+i%3:col===0xf5bd29?7:5,b,.67*phase+.86*breeze)
+      if(stage>.23){
+        const radius=h*(id===6?.184:.169)*(1+.18*phase)*clip((stage-.23)*1.5);
+        bloomPrint(vertex(...tip),radius,id,turn+.23*phase+.86*breeze,.95+.05*cos(b),flex)
+      }
     }
     leaf(x,0,z,b,h*(.41+.09*phase),h*(.07+.019*cos(a+i)),leaves[i%4])
   }
 }
 function spire(o){
-  const {x,z,a}=o,h=foregroundHeight(o);
+  const {x,z,a}=o,h=o.h;
   for(let j=0;j<3;j++){
     const b=j*2.4+a,dx=h*.19*sin(b),dz=h*.19*cos(b),height=h*(1-j*.16);
     const tip=[x+dx,height,z+dz],base=[x,0,z];
@@ -1652,14 +1667,15 @@ function spire(o){
     }else reed(base,tip,.016,.009,0x4b682e);
     leaf(x,0,z,b,h*.49,h*.083,0x426931);
     leaf(x,0,z,b-.82,h*.39,h*.061,0x507138);
-    const q=vertex(...tip)[2],r=F*q*height;
+    const q=vertex(...tip)[2],r=F*q*height,turn=turnWithStem(o);
+    const nx=cos(turn),ny=sin(turn);
     if(q<=0||q>8||r<4)continue;
     for(let k=0;k<13;k++){
       const s=k/12,w=r*(.019+.012*s),sign=k%2?1:-1;
       const mid=vertex(x+dx*(1-.31*s),height*(1-.31*s),z+dz*(1-.31*s));
       if(mid[2]<=0||mid[2]>8)continue;
-      const px=mid[0]+sign*w*.52,py=mid[1];
-      dabPetal(px,py,mid[2],w*1.53,w*1.21,.86*sign,color(k%3?0xe994b6:0xc579a0));
+      const px=mid[0]+nx*sign*w*.52,py=mid[1]+ny*sign*w*.52;
+      dabPetal(px,py,mid[2],w*1.53,w*1.21,turn+.86*sign,color(k%3?0xe994b6:0xc579a0));
       if(w>1.25)dabPetal(px,py,mid[2],w*.45,w*.41,0,color(0x64314e))
     }
   }
@@ -1918,16 +1934,15 @@ function firBase(o){
   shape.uv=new Float32Array(uv);shape.bark=true;
   return shape
 }
-function fir(o,d,side,mode){
+function fir(o,d,side){
   const {x,z,r,heart}=o;
-  if(mode!==2&&firVisible(d,side,heart.r,heart.lo,heart.hi)&&
+  if(firVisible(d,side,heart.r,heart.lo,heart.hi)&&
      !(d>23&&behindTrunk(o,heart.r,heart.hi,heart.lo)))stamp(heart,o,0,5,1);
   const foot=3.68*r+.74;
-  if(mode!==1&&firVisible(d,side,foot,-.48,o.stem)&&!behindTrunk(o,foot,o.stem,-.48)){
+  if(firVisible(d,side,foot,-.48,o.stem)&&!behindTrunk(o,foot,o.stem,-.48)){
     if(!o.buttress)o.buttress=firBase(o);
     stamp(o.buttress,o,0,2,1)
   }
-  if(mode===2)return;
   for(const tier of o.whorls){
     if(!firVisible(d,side,tier.r,tier.lo,tier.hi))continue;
     if(d>22&&behindTrunk(o,tier.r,tier.hi,tier.lo))continue;
@@ -2066,8 +2081,10 @@ function wildMargins(){
   for(const o of woodBeds)o.base=elevation(o.x,o.z)
 }
 function paintBed(variant,fine){
+  const key='lowBed'+variant+fine;
+  if(templates.has(key))return templates.get(key);
   const marks=[];
-  const shape=template('lowBed'+variant+fine,()=>{
+  const shape=template(key,()=>{
     const R=rand(872+variant),n=fine?7:4;
     for(let j=0;j<n;j++){
       const a=j*2.401+variant*.4,dx=sin(a),dz=cos(a);
@@ -2101,33 +2118,25 @@ function paintBed(variant,fine){
   });
   shape.marks=marks;return shape
 }
+function marginRadius(id){return id===1?.108:id===2?.091:.064}
 function drawMargins(){
-  const shapes=[];
   for(const p of woodBeds){
     const dx=p.x-camX,dz=p.z-camZ,d=dx*dx+dz*dz;
-    if(d>22*22||!visible(p,p.h,p.h*1.13)||behindTrunk(p,p.h,p.h*1.13))continue;
-    const fine=d<9*9,id=p.variant,k=2*id+fine;
-    const shape=shapes[k]||(shapes[k]=templates.get('lowBed'+id+fine)||paintBed(id,fine));
-    const h=p.h*(1-ease((sqrt(d)-14)/8));
-    stamp(shape,p,p.a,2,h);
+    if(!p.flex&&(!visible(p,p.h,p.h*1.13)||behindTrunk(p,p.h,p.h*1.13)))continue;
+    const id=p.variant,shape=paintBed(id,d<81||!!p.flex),h=p.h;
+    stamp(shape,p,p.a);
     const s=sin(p.a)*h,c=cos(p.a)*h;
-    let j=0;
     for(const [x,y,z] of shape.marks){
-      const [u,v,q]=worldPoint(p.x+c*x+s*z,p.base+y*h,p.z+c*z-s*x);
-      const r=F*q*h*(id===1?.101:id===2?.083:.064);
-      if(r<.61||q>6||u<-r||u>W+r||v<-r||v>H+r)continue;
-      const col=id===1?color(0xfff8de):id===2?color(j%2?0xc22338:0xe63436):color(0x293668);
-      if(id&&r>2.42){
-        for(let l=0;l<5;l++){
-          const a=p.a+j+TAU*l/5;
-          dabPetal(u+.566*r*cos(a),v+.566*r*sin(a),q,r*.53,r*(id===2?.392:.269),a,col)
-        }
-        dabPetal(u,v,q,r*.35,r*.316,p.a,color(id===2?0xffeadb:0xfcc016))
+      const X=p.x+c*x+s*z,Z=p.z+c*z-s*x;
+      const tip=p.flex?bentPoint(p,X,y*h,Z):worldPoint(X,p.base+y*h,Z);
+      if(id){
+        bloomPrint(tip,h*marginRadius(id),id===1?6:4,turnWithStem(p)+.1*sin(p.a+y),.94,p.flex);
       }else{
-        dabPetal(u,v,q,r,r,0,col);
-        if(!id&&r>2)dabPetal(u-.27*r,v-.36*r,q,.35*r,.24*r,-.76,color(0x757cb3))
+        const [u,v,q]=tip,r=F*q*h*marginRadius(id);
+        if(r<.61||q>6||u<-r||u>W+r||v<-r||v>H+r)continue;
+        dabPetal(u,v,q,r,r,0,color(0x293668));
+        if(r>2)dabPetal(u-.27*r,v-.36*r,q,.35*r,.24*r,-.76,color(0x757cb3))
       }
-      j++
     }
   }
 }
@@ -2740,10 +2749,7 @@ function birch(o,along,side){
         if(z<=depth[i])continue;
         const stain=clip(.5+(p.size-f)/feather);
         const col=lerp8(p.base,p.ink,(stain*224+32*max(0,1-f))|0);
-        if(glazeBark){
-          if(mesh[i]!==glazeBark)distancePaint[i]=pixels[i];
-          pixels[i]=lerp8(distancePaint[i],col,barkWeight);mesh[i]=glazeBark
-        }else{pixels[i]=col;mesh[i]=treeInk||2}
+        pixels[i]=col;mesh[i]=treeInk||2;
         depth[i]=z
       }
     }
@@ -3098,7 +3104,7 @@ function groveTree(o){
   if(firVisible(along,side,o.r*2.7,0,o.h)){
     const stem=template(key+'stem',()=>youngTree(o.kind,o.variant,true,far));
     stamp(stem,o,o.a);
-    if(along>o.h&&o.r*F<along*3&&!glazeBark)stemLine(stem)
+    if(along>o.h&&o.r*F<along*3)stemLine(stem)
   }
   if(firVisible(along,side,r,o.low,o.h*1.18))
     stamp(template(key,()=>youngTree(o.kind,o.variant,false,far)),o,o.a)
@@ -3363,19 +3369,19 @@ function oakDetail(near,far,k){
   for(let i=0;i<uv.length;i++)mesh.uv[i]=mix(near.uv[i],uv[i],k);
   return mesh
 }
-function tree(o,mode=0){
+function tree(o){
   groveHeight=o.base||0;
-  renderTree(o,mode);
+  renderTree(o);
   groveHeight=0
 }
 let groveHeight=0;
-function renderTree(o,mode){
+function renderTree(o){
   if(o.kind){groveTree(o);return}
   const {x,z,r,h,seed}=o;
   const dx=x-camX,dz=z-camZ,along=-dx*sn-dz*cs,side=dx*cs-dz*sn;
   if(o.spruce){
     if(!firVisible(along,side,max(o.crown,3.68*r+.74),-.48,h)||behindTrunk(o,o.crown,h+.25))return;
-    fir(o,along,side,mode);
+    fir(o,along,side);
     return
   }
   const range=sqrt(dx*dx+dz*dz),far=range>=propFar;
@@ -3472,7 +3478,7 @@ function maidenhair(shady){
 const lace=[];
 function meadowsweet(o){
   bendRig(o);
-  const x=o.x,z=o.z,h=foregroundHeight(o),stem=o.gold?0x5c6022:0x21432c;
+  const x=o.x,z=o.z,h=o.h,stem=o.gold?0x5c6022:0x21432c;
   const mid=[x+.033*h*sin(o.a),h*.66,z+.071*h*cos(o.a)];
   reed([x,0,z],mid,h*.021,h*.012,stem);
   for(let k=0;k<7;k++){
@@ -3690,7 +3696,7 @@ function silhouette(index){
 function lineFir(o,d,side){
   const base=(o.base||0)-camY,top=base+o.h;
   if(d<=2||d*cp-top*sp<=.2){
-    if(o.heart){groveHeight=o.base;fir(o,d,side,0);groveHeight=0}
+    if(o.heart){groveHeight=o.base;fir(o,d,side);groveHeight=0}
     return
   }
   const a=max(0,ceil(cy-F*(d*sp+top*cp)/(d*cp-top*sp)));
@@ -3741,7 +3747,7 @@ function joinForest(){
   pixels=original;depth=oldDepth;mesh=oldMesh;
   for(const o of crossing){
     treeInk=o.tag;
-    groveHeight=o.base;fir(o,o.distZ,o.distX,0);groveHeight=0
+    groveHeight=o.base;fir(o,o.distZ,o.distX);groveHeight=0
   }
   treeInk=0;
   const temp=distantLayer;
@@ -3762,7 +3768,7 @@ function joinForest(){
 function drawStill(){
   depth.fill(0);mesh.fill(0);edge=2;place();
   treeOrder.sort((a,b)=>(b.x-a.x)*sn+(b.z-a.z)*cs);
-  veiled.length=crossing.length=0;
+  crossing.length=0;
   for(const o of treeOrder){
     // All parts take the same wash from the foot of the tree. Turning or
     // tilting the lens cannot cause an isolated crown to appear in the mist.
@@ -3783,12 +3789,7 @@ function drawStill(){
     const haze=clip((d-treeClear)/(treeFar-treeClear));
     const strength=min(119,floor(120*haze*(1.68-.68*haze)));
     treeInk=strength?16+2*strength:0;
-    const alpha=barkOpacity(o);
-    if(alpha>=1)tree(o);
-    else{
-      if(o.spruce)tree(o,1);
-      if(alpha>0)veiled.push(o)
-    }
+    tree(o)
   }
   for(const o of scrub){
     if(!o.flex&&(!visible(o,o.h*.74,o.h*1.08,96)||behindTrunk(o,o.h*.74,o.h*1.08)))continue;
@@ -3811,7 +3812,7 @@ function drawStill(){
   for(let o of bells)if(o.flex||visible(o,o.h,1.1*o.h)&&!behindTrunk(o,o.h,1.1*o.h)){
     const near=project(o.x,0,o.z)[2]*F>59;
     const variant=bellVariant(o);
-    stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12,foregroundHeight(o))
+    stamp(template('bell'+variant+near,()=>bluebells(variant,near)),o,o.a,12,o.h)
   }
   for(const o of ferns)if(o.flex||visible(o,o.h*1.1,o.h*1.25)&&!behindTrunk(o,o.h*1.1,o.h*1.25)){
     const near=project(o.x,0,o.z)[2]*o.h*F>61;
@@ -3819,7 +3820,7 @@ function drawStill(){
     const shade=!!o.ink;
     const shape=fan?template('scroll'+shade,()=>maidenhair(shade)):
       template('fern'+near,()=>fern(near));
-    stamp(shape,o,o.a,2,foregroundHeight(o))
+    stamp(shape,o,o.a,2,o.h)
   }
   const cap=template('cap',mushroom);
   for(const o of shrooms)if(visible(o,.54*o.h,1.03*o.h)&&!behindTrunk(o,.54*o.h,1.03*o.h))stamp(cap,o);
@@ -3828,7 +3829,7 @@ function drawStill(){
   for(const o of shrubs)if(o.flex||visible(o,o.h*1.2,o.h)&&!behindTrunk(o,o.h*1.2,o.h))tuft(o);
   for(const o of docks)if(o.flex||visible(o,o.h,o.h)&&!behindTrunk(o,o.h,o.h)){
     const variant=floor(8*o.a/TAU);
-    stamp(template('dock'+variant,()=>dock(variant)),o,o.a,2,foregroundHeight(o))
+    stamp(template('dock'+variant,()=>dock(variant)),o,o.a,2,o.h)
   }
   // Once their sway is subpixel, bake distant blooms with the grass.
   // Never bake flexible stems. Contact can start on a stationary frame.
@@ -3843,24 +3844,8 @@ function drawStill(){
   for(const o of lace)if(o.flex||visible(o,.63*o.h,1.14*o.h))meadowsweet(o);
   for(const o of spires)if(o.flex||visible(o,.63*o.h,1.1*o.h)){bendRig(o);spire(o);rig=null}
 }
-// Reuse the two scratch images after the distance wash. A translucent stem
-// must not write an opaque depth in front of the player. Keep all needles.
-const veiled=[];
-let glazeBark=0,barkWeight=0,spareZ;
 function staticPass(){
-  drawStill();inkEdges(true);
-  if(!veiled.length)return;
-  const z=depth;
-  if(!proof||proof.length<W*H)proof=new Uint32Array(W*H);
-  if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
-  depth=spareZ;depth.set(z);
-  for(let i=veiled.length-1;i>=0;i--){
-    const o=veiled[i];
-    glazeBark=6+i;barkWeight=Math.round(256*barkOpacity(o));
-    tree(o,2)
-  }
-  glazeBark=0;depth=z;
-  for(let i=0;i<mesh.length;i++)if(mesh[i]>=6)mesh[i]=3
+  drawStill();inkEdges(true)
 }
 // The scenery, depth and animated layers always use the same pixel grid.
 // A stopped camera reuses its last full-detail background immediately.
@@ -4505,7 +4490,7 @@ function update(dt){
 }
 // Keep the tap halo and hints within the same depth range as the object.
 function targetPoint(item){
-  if(item.id==='fly'&&night||item.id==='mate'&&friendOpacity()<.54)return null;
+  if(item.id==='fly'&&night)return null;
   const p=project(item.p.x,(item.p.y||0)+item.h,item.p.z);
   if(p[2]<=1/propFar||p[2]>(item.id==='fly'?1.16:1.4))return null;
   // Do not offer a hint or steal a ground tap from behind a ridge.
@@ -4571,7 +4556,7 @@ function draw(){
     ellipse(W*.5,H*.23,4,4,'#9b5427')
   }
   if(!inside&&(show||hover)){
-    if((show||hover==='bell')&&bellOpacity()>.65){
+    if(show||hover==='bell'){
       const o=bellAnchor(2),[x,y,q]=project(o.x,o.y+.19,o.z);
       if(q>1/12&&q<1&&groundDepth(x,y,1/q-.4)===Infinity){
         ellipse(x,y,9,9,'#ffefb6','#5b3827');ellipse(x,y,3,3,'#9b5427')
@@ -4812,16 +4797,8 @@ function bellSound(){
 function canTouchHomeBell(){
   return !inside&&!act&&!down&&length2(you,bellRoot)<1.07&&length2(you,home)>2
 }
-function bellOpacity(){
-  const x=bellRoot.x-you.x,z=bellRoot.z-you.z;
-  const front=x*sn+z*cs,side=abs(x*cs-z*sn);
-  if(front<=.23||side>=1.83)return 1;
-  const close=ease((front-reach+2.66)/1.35)*ease((1.83-side)/1.03);
-  const across=ease((front-.23)/.8)*ease((1.07-side)/.76);
-  return (1-close)*(1-.79*across)
-}
 function homeBellTap(u,v){
-  if(inside||u<0||v<0||u>=W||v>=H||bellOpacity()<.43)return false;
+  if(inside||u<0||v<0||u>=W||v>=H)return false;
   const i=floor(v)*W+floor(u);
   if(mesh[i]===1||mesh[i]===4||mesh[i]===8)return false;
   for(let j=0;j<3;j++){
@@ -4959,29 +4936,17 @@ function homeCup(index){
     tri(start,l,r,color(0x355126));tri(l,r,tip,color(0x384e25))
   }
 }
-let bellMask;
 function drawHomeBell(){
   if(!visible(bellRoot,1.82,3.6))return;
-  const opacity=bellOpacity();
-  if(!opacity)return;
   const k=bellMotion,c=sqrt(1-k.x*k.x-k.z*k.z);
   const base=elevation(bellRoot.x,bellRoot.z);
   const bend=(x,y,z)=>{
     const d=k.x*x+k.z*z,u=y-d/(1+c);
     return worldPoint(bellRoot.x+x+k.x*u,base+c*y-d,bellRoot.z+z+k.z*u)
   };
-  // Use the tree pass's scratch depth only when a close camera would
-  // be looking through the flower. Keep the hero's paint unobstructed.
-  shade(bellRoot.x,bellRoot.z,.59,.45,.26*opacity);
-  const savedDepth=depth,savedMesh=mesh;
-  if(opacity<1){
-    if(!proof||proof.length<W*H)proof=new Uint32Array(W*H);
-    if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
-    depth=spareZ;depth.set(savedDepth);
-    if(!bellMask||bellMask.length<W*H)bellMask=new Uint8Array(W*H);
-    mesh=bellMask;mesh.fill(0,0,W*H);
-    glazeBark=6;barkWeight=Math.round(256*opacity)
-  }
+  // The doorbell is solid even between the player and camera. Its
+  // visible surface also supplies the real depth for taps and the actors.
+  shade(bellRoot.x,bellRoot.z,.59,.45,.26);
   const stalk=template('home-stalk',homeStalk);
   edge=12;
   const {xyz,screen,faces}=stalk;
@@ -4996,7 +4961,6 @@ function drawHomeBell(){
     b.base=base+b.y;
     stamp(template('home-cup'+i,()=>homeCup(i)),b,tip.a,12,tip.size)
   }
-  glazeBark=0;depth=savedDepth;mesh=savedMesh;
   edge=2;place()
 }
 
@@ -5112,7 +5076,7 @@ function drawRefuge(){
   if(visible(refugeTree,4.2,2))stamp(shelterBark(),{x:0,z:0,h:1});
   for(const p of refugeBeds)if(p.flex||visible(p,p.h,p.h*1.15)){
     const shape=p.stars?template('refugeStar',shelterStars):template('refugeFan',shelterFan);
-    stamp(shape,p,refugeAxis,2,foregroundHeight(p))
+    stamp(shape,p,refugeAxis,2,p.h)
   }
   if(visible(refugeSeat,2,3))shade(refugeSeat.x,refugeSeat.z,1.63,1.23,.32);
   place();edge=2
@@ -5185,16 +5149,6 @@ function shelterLeaf(){
     }
   }
 }
-// If the lens orbits through the blade, let the two actors stay readable.
-// Use the trunk wash and temporary depth surface already owned by the renderer.
-function refugeScreen(){
-  const dx=refugeSeat.x-you.x,dz=refugeSeat.z-you.z;
-  const along=dx*sn+dz*cs,side=abs(dx*cs-dz*sn);
-  const near=ease((1.84-hypot(camX-refugeSeat.x,camZ-refugeSeat.z))/.82);
-  const crosses=ease((2.02-side)/.86)*ease((along+.82)/1.22)*ease((reach+1.6-along)/.74);
-  const high=ease((camY-refugeSeat.base-1.70)/.57);
-  return 1-max(near,crosses*high)
-}
 function refugeDrop(u,sag){
   if(u>=.893&&u<4.2)return;
   const [x,y,z]=refugeTip,p=refugeAt(refugeSeat,x,z);
@@ -5223,8 +5177,6 @@ function refugeDrop(u,sag){
 }
 function drawLeafShelter(){
   if(!visible(refugeSeat,2.3,3.8))return;
-  const visibility=refugeScreen();
-  if(visibility<=.015)return;
   const shape=template('shelterLeaf',shelterLeaf),xyz=shape.xyz;
   if(!shape.rest){
     shape.rest=xyz.slice();shape.load=new Float32Array(xyz.length/3);
@@ -5235,18 +5187,9 @@ function drawLeafShelter(){
   }
   const sag=.194*refugeDew.load-.015*sin(1.9*t);
   for(let i=1,j=0;i<xyz.length;i+=3,j++)xyz[i]=shape.rest[i]-sag*shape.load[j];
-  const before=depth;
-  if(visibility<1){
-    if(spareZ?.buffer!==proof.buffer)spareZ=new Float32Array(proof.buffer);
-    depth=spareZ;depth.set(before);
-    // Include the close flowers in the wash and leave all painted
-    // samples at tag 3, the same as the completed landscape pass.
-    distancePaint.set(pixels);glazeBark=3;barkWeight=Math.round(256*visibility)
-  }
   stamp(shape,refugeSeat,refugeAxis);
   place(refugeSeat.x,refugeSeat.base,refugeSeat.z,refugeAxis);
   refugeDrop(refugeDew.age-2.85,sag);
-  if(visibility<1){depth=before;glazeBark=0}
   place();edge=2
 }
 

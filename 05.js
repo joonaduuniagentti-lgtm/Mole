@@ -297,7 +297,7 @@ function beginCel(x0,x1,y0,y1){
   const py=2*(cy-y0)+.5,px=scene.W-2*x0+.5,mag=2*F;
   return {scene,x0,x1,y0,y1,px,py,mag}
 }
-function endCel({scene,x0,x1,y0,y1},id,opacity=1){
+function endCel({scene,x0,x1,y0,y1},id){
   rig=null;
   const stride=W;
   pixels=scene.pixels;mesh=scene.mesh;depth=scene.depth;W=scene.W;H=scene.H;edge=1;
@@ -338,8 +338,7 @@ function endCel({scene,x0,x1,y0,y1},id,opacity=1){
         r+=col&255;g+=col>>8&255;b+=col>>16&255
       }
       const final=0xff000000|(r>>2)|((g>>2)<<8)|((b>>2)<<16);
-      pixels[i]=opacity===1?final:lerp8(v,final,floor(256*opacity));
-      if(opacity<.54)continue;
+      pixels[i]=final;
       depth[i]=max(front,q0,q1,q2,q3);mesh[i]=id
     }
   }
@@ -957,20 +956,7 @@ function friendHands(a,spine,facePoint,n,face){
     ball(...palm(-s*.083,-.008,.052),.042,.039,.043,face,10)
   }
 }
-// Yield softly only if the lens has nowhere left to move, for example
-// when the player walks straight back into the shelter.
-function friendOpacity(){
-  const u=mate.x-you.x,v=mate.z-you.z;
-  const side=abs(u*cs-v*sn),along=u*sn+v*cs;
-  if(along<.48||along>reach+1.12||side>=1.12)return 1;
-  const top=elevation(mate.x,mate.z)+hedgehogHeight-waterLevel(mate);
-  const line=camY-(reach-along)*sp/cp;
-  return 1-ease((1.12-side)/.57)*ease((along-.48)/.54)
-     *ease((reach+1.12-along)/.59)*ease((top+.51-line)/.47)
-}
 function companion(){
-  const opacity=friendOpacity();
-  if(opacity<.008)return;
   const a=friendPose(),spine=friendSpine(a);
   const groundY=elevation(mate.x,mate.z),base=groundY+mate.y-waterLevel(mate),turn=mate.a-viewYaw,A=cos(turn),B=sin(turn);
   const x=(mate.x-camX)*cs-(mate.z-camZ)*sn,z=(camX-mate.x)*sn+(camZ-mate.z)*cs;
@@ -1052,7 +1038,7 @@ function companion(){
   }
   rig=local;
   friendHands(a,spine,facePoint,n,face);
-  endCel(layer,8,opacity)
+  endCel(layer,8)
 }
 function can(x,y,z,s){
   const blue=0x294474;
