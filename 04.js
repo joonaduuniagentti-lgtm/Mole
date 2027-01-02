@@ -9,7 +9,7 @@ function tint(v,k){
 function blend(a,b,f){
   return 0xff000000|mix(a&255,b&255,f)|((mix(a>>8&255,b>>8&255,f)|0)<<8)|((mix(a>>16&255,b>>16&255,f)|0)<<16)
 }
-let fidelity=1,W,H,F,baseF,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.188,dist=6.55;
+let fidelity=1,W,H,F,baseF,pixels,depth,frame,cy,cp,sp,camX,camY,camZ,sn,cs,yaw=0,pitch=.09,dist=6.18;
 let meshWords;
 let ground,sky,bark,lightMap,distancePaint,mesh,ox=0,oz=0,oy=0,os=0,oc=1,sc=1,edge=0;
 function place(x=0,y=0,z=0,a=0,s=1){
@@ -17,7 +17,7 @@ function place(x=0,y=0,z=0,a=0,s=1){
 }
 // Keep controls in the player's requested frame. Ease only the correction,
 // on simulation ticks, so extra draws and pointer picking never move the camera.
-let viewYaw=0,reach=5.1;
+let viewYaw=0,reach=5.1,gardenView=0;
 const boom={roof:Infinity,rise:0,lag:0,side:0,pull:0,turn:0,previous:0,hold:0,ceiling:.74,wait:0};
 function clearBoom(){
   boom.roof=Infinity;boom.rise=0;boom.lag=boom.side=boom.pull=boom.turn=boom.hold=0;boom.previous=yaw;boom.ceiling=.74;boom.wait=0
@@ -131,7 +131,7 @@ function advanceBoom(dt,vx=0,vz=0){
   const mx=mate.x-you.x,mz=mate.z-you.z,along=mx*s+mz*c;
   if(along>closestArm-.8&&along<dist+1.6){
     const side=abs(mx*c-mz*s),height=1.09+elevation(you.x,you.z)-elevation(mate.x,mate.z)+along*Math.tan(min(pitch,b.ceiling));
-    const weight=ease((1.36-side)/.65)*ease((hedgehogHeight+.45-height)/.52)
+    const weight=ease((1.36-side)/.65)*ease((hedgehogHeight+.78-height)/.73)
       *ease((along-closestArm+.8)/1.1);
     desired=min(desired,mix(dist,max(closestArm,along-1.23),weight))
   }
@@ -199,7 +199,7 @@ function canopyTilt(p,sn,cs,reach){
   const base=elevation(p.x,p.z),slope=Math.tan(pitch),high=base+reach*slope;
   for(const o of trees){
     if(!o.ceiling)continue;
-    if(high<=o.low-1.47)continue;
+    if(high<=o.low+(o.base||0)-1.47)continue;
     const dx=o.x-p.x,dz=o.z-p.z,edge=o.crown+reach+3.5;
     if(dx*dx+dz*dz>edge*edge)continue;
     for(const shape of o.ceiling){
@@ -240,7 +240,7 @@ function brushTilt(p,s,c,arm){
       const u=min(side/r,1);
       const front=d-r*(1-.5*u*u-.12*u**4)+1.48*max(0,side-r);
       const weight=ease((hypot(x,z)-o.h*.52-.76)/2.54)*ease((r+.96-side)/1.07)*ease((arm+.85-front)/1.4)*ease(d/.94);
-      angle=max(angle,weight*atan2(y*h-.78-base,max(.36,front)))
+      angle=max(angle,weight*atan2(y*h+(o.base||0)-.78-base,max(.36,front)))
     }
   }
   return min(angle,1.31)
@@ -250,7 +250,7 @@ function roofArm(p,s,c,tilt,arm){
   const slope=Math.tan(tilt),base=elevation(p.x,p.z);
   let length=arm;
   for(const o of trees){
-    if(!o.ceiling||o.low-1.47>=base+arm*slope)continue;
+    if(!o.ceiling||o.low+(o.base||0)-1.47>=base+arm*slope)continue;
     const edge=o.crown+arm+1.6;
     if((p.x-o.x)**2+(p.z-o.z)**2>edge*edge)continue;
     for(const q of o.ceiling){
@@ -289,7 +289,7 @@ function viewpoint(p){
     for(const o of scrub){
       if(abs(o.x-x)>o.r+2.4||abs(o.z-z)>o.r+2.4)continue;
       const d=hypot(o.x-x,o.z-z);
-      const lift=(o.h*.88-.66-base)*ease((o.h*.52+2.75-d)/2.75);
+      const lift=(o.h*.88+(o.base||0)-.66-base)*ease((o.h*.52+2.75-d)/2.75);
       if(lift>0)tilt=max(tilt,atan2(lift,reach))
     }
   }
@@ -309,12 +309,16 @@ function viewpoint(p){
     const length=reach/cp;
     F=mix(F,baseF*min(1,length/(3.8+1.35*ease(((p.y||0)-.12)/1.06))),raise)
   }
-  camX=p.x+sn*reach;camZ=p.z+cs*reach;camY=base+1.09+reach*sp/cp;
+  // On a tall phone, follow the arc from the can to the flowers.
+  // Shift the actual lens so ground and touch coordinates stay in register.
+  const pan=inside?0:gardenView*ease((1.31-W/H)/.62)*
+    clip(((patch.x-p.x)*cs-(patch.z-p.z)*sn)*.48,-.89,.89);
+  camX=p.x+sn*reach+cs*pan;camZ=p.z+cs*reach-sn*pan;camY=base+1.09+reach*sp/cp;
   // A soft framing margin for jumps at close zoom. Slide the image down
   // a little without moving the lens into a bough or changing its angle.
   const follow=inside?0:.24*ease((5.28-reach)/1.45)*ease(((p.y||0)-.12)/1.06);
   // A low look across the meadow includes more of the tall crowns.
-  const lift=.183*ease((.39-pitch)/.344)*ease((reach-3.85)/1.70);
+  const lift=.135*ease((.39-pitch)/.344)*ease((reach-3.85)/1.53);
   cy=H*(inside?.633:.49+follow+lift)
 }
 // A trunk beyond a shortened arm cannot hide the player. Cut away
@@ -386,9 +390,9 @@ function vertex(x,y,z){
 }
 function resolution(){
   const w=screenArea.clientWidth,h=screenArea.clientHeight;
-  const ratio=min(window.devicePixelRatio||1,1220/w,745/h)*fidelity;
+  const ratio=min(window.devicePixelRatio||1,1344/w,854/h)*fidelity;
   W=canvas.width=Math.round(w*ratio);H=canvas.height=Math.round(h*ratio);
-  baseF=F=min(H*1.075,W*1.23);frame=c.createImageData(W,H);
+  baseF=F=min(H*1.098,W*1.535);frame=c.createImageData(W,H);
   pixels=new Uint32Array(frame.data.buffer);depth=new Float32Array(W*H);
   distancePaint=new Uint32Array(W*H);mesh=new Uint8Array(W*H);
   meshWords=new Uint32Array(mesh.buffer,0,(W*H)>>>2)
@@ -413,19 +417,19 @@ function meadow(){
   const lawn=new Uint32Array(1024*1024);
   for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
     const g=grain(x/8,y/8),m=moss(x/32+g*.3,y/32),w=drift(x/128+m*.38,y/128+g*.24);
-    const v=clip(.51+.57*w+.32*m+.12*g+.085*(R()-.5));
-    const col=v<.5?blend(0xff344f31,0xff4b9488,v*2):blend(0xff4b9488,0xff97d8d6,v*2-1);
+    const v=clip(.53+.45*w+.25*m+.1*g+.113*(R()-.5));
+    const col=v<.5?blend(0xff345427,0xff529080,v*2):blend(0xff529080,0xff96cdcf,v*2-1);
     const u=floor(x+m*47)&511,j=floor(y+w*55)&255;
-    lawn[x+y*1024]=blend(col,a[(u<256?u:511-u)+(j<128?j:255-j)*256],.18)
+    lawn[x+y*1024]=blend(col,a[(u<256?u:511-u)+(j<128?j:255-j)*256],.12)
   }
   // Stagger groups of short, tapering dry brush marks and leave some paper bare.
-  for(let i=0;i<1960;i++){
+  for(let i=0;i<2577;i++){
     const x=R()*1024,y=R()*1024,dark=R()<.58,ink=dark?0xff253f1b:0xff9ee4eb;
-    const curl=R()-.5,len=2+R()**2*14,amount=.08+R()*.22;
+    const curl=R()-.6,len=3+R()**2*14,amount=.09+R()*.29;
     const count=3+floor(R()*7);
     for(let j=0;j<count;j++){
       const u=x+j*(1.9+len*.15),v=y+2*R()+1.6*sin(j*.7),h=len*(.55+.58*R());
-      const slope=curl+(j/count-.5)*.62,alpha=amount*(.48+.65*R());
+      const slope=curl+(j/count-.5)*.82,alpha=amount*(.48+.65*R());
       for(let k=0;k<h;k++){
         const f=k/h,cx=u+k*(slope+.21*f),r=(.71+len*.075)*(1-f*f);
         for(let l=floor(cx-r);l<=cx+r+1;l++){
@@ -529,100 +533,122 @@ function extendSky(strip){
 function prepare(){
   sky=extendSky(samplePhoto(horizonArt,0,0,2116,743,2048,512));
   bark=samplePhoto(field,3,7,192,303,256,512);
-  woods.push(
-    woodWash(377,[0x503b35,0x927157,0x35282a,0xc9986a,0x573935,0x8e9959,0x506033]),
-    woodWash(492,[0x433434,0x866756,0x342527,0xbc8665,0x674745,0x90a076,0x577052]),
-    woodWash(902,[0x59443a,0xa37e59,0x382927,0xd7b382,0x694234,0x9b9f5d,0x5c672e]));
+  woods[1]=woodWash(492,[0x433434,0x866756,0x342527,0xbc8665,0x674745,0x90a076,0x577052]);
   paper();ground=meadow();
   middleGrass=reducePaint(ground,512);farGrass=reducePaint(middleGrass,256)
 }
 // A half-unit lattice shared by rendering, soles and picking. The diagonal
 // from (0,0) to (1,1) is identical in the sampler and in the depth pass.
-const relief=new Float32Array(129*129),slopes=[],ridgeScreen=[];
+const landC=192,landN=landC*2+1,relief=new Float32Array(landN*landN),slopes=[],ridgeScreen=[];
 let reliefDepth,reliefPass=false;
 function elevation(x,z){
-  if(abs(x)>=32||abs(z)>=32)return 0;
-  const u=x*2+64,v=z*2+64,i=floor(u),j=floor(v),a=u-i,b=v-j,p=i+129*j;
-  return (1-max(a,b))*relief[p]+abs(a-b)*relief[p+(a>b?1:129)]+min(a,b)*relief[p+130]
+  if(abs(x)>=landC*.5||abs(z)>=landC*.5)return 0;
+  const u=x*2+landC,v=z*2+landC,i=floor(u),j=floor(v),a=u-i,b=v-j,p=i+landN*j;
+  return (1-max(a,b))*relief[p]+abs(a-b)*relief[p+(a>b?1:landN)]+min(a,b)*relief[p+landN+1]
 }
 function shapeLand(){
-  // Overlapping shoulders, with a saddle on the way to the water. Keep
-  // level pockets under established roots and a dry shelf around the pond.
+  // Rounded shoulders leave hollows under the spruce canopy. Farther
+  // from home the rides run between glacial ridges and mossy banks.
+  const broad=wash(32,893),moss=wash(128,715),hill=wash(16,1231);
   const hills=[
-    [-13.9,-12,9.3,8.9,2.38,-.24],[-8,-10.3,6.6,5.4,.84,.17],
-    [-17.2,-4.7,6.8,7.3,1.04,-.23],[10.4,-14.5,7.8,10.6,2.48,.29],
-    [15.9,-8.6,8.3,6.8,1.6,.18],[6.1,-9.6,5.7,4.8,.72,-.12],
-    [17.6,3.8,7.8,8.7,1.38,.26],[11.3,8,7.2,6.4,1.02,-.24],
-    [5.4,16.7,10.5,8.8,2.1,-.38],[-3.4,13.3,7.5,6.2,.96,.26],
-    [-11.2,12.7,8.8,8.6,2.07,.3],[-16.1,5,7.9,6.6,1.24,.15]
+    [-7,-11.7,7.36,5.64,1.99,.18],[6.88,-9.6,6.37,5.14,1.45,-.27],
+    [1.32,-16.9,10.36,6.48,1.49,-.47],[-6.3,-24.3,9,10.7,2.52,.46],
+    [12,-20.4,8.85,10.4,2.68,-.31],[14,2,7.19,7.96,2.42,.34],
+    [8.8,11,8.22,7.64,1.65,.45],[.56,16.75,9.42,8.93,2.12,-.16],
+    [-8.7,9.64,8.86,5.2,1.63,.43],[-16.72,5.8,6.7,7.3,1.9,-.15],
+    [-16.1,-13.6,6.78,4.38,1.68,.42]
   ];
-  const fringing=trees.filter(t=>t.spruce&&hypot(t.x,t.z)<40);
-  const roots=[...trees,...scrub].filter(o=>abs(o.x)<35&&abs(o.z)<35)
-    .map(o=>[o.x,o.z,o.bush?.67*o.h+.76:o.spruce?footRadius(o)+.60:!o.kind?2.36*o.r+.67:footRadius(o)+.84]);
-  for(let j=0;j<=128;j++)for(let i=0;i<=128;i++){
-    const x=(i-64)*.5,z=(j-64)*.5;
+  const reserve=trees.filter(t=>!t.spruce&&!t.kind);
+  for(let j=0;j<landN;j++)for(let i=0;i<landN;i++){
+    const x=(i-landC)*.5,z=(j-landC)*.5,d=hypot(x,z);
+    if(d<5.75||d>94)continue;
+    const bank=poolDist(x,z);
+    if(bank<1.28)continue;
+    const k=hill(x/28,z/28),v=broad(x/12+1.6*k,z/14),s=moss(x/5,z/5);
     let h=0;
-    for(const [u,v,w,d,r,lean] of hills){
-      const k=1-((x-u+lean*(z-v))/w)**2-((z-v)/d)**2;
-      if(k>0)h+=r*k*k
+    if(d<37)for(const [u,w,a,b,y,tilt] of hills){
+      const f=1-((x-u+tilt*(z-w))/a)**2-((z-w)/b)**2;
+      if(f>0)h+=f*f*y
     }
-    if(!h)continue;
-    let clear=min((hypot(x,z)-5.8)/3.2,(hypot((x-pool.x)*.76,z-pool.z)-4.96)/3.2);
-    for(const [u,v,r] of roots)clear=min(clear,(hypot(x-u,z-v)-r)/4.3);
-    // A broad canopy need not flatten the whole hill. Keep a shoulder
-    // of earth beneath high boughs and enough headroom at the lowest tier.
-    let headroom=2.35;
-    for(const o of fringing){
-      const d=hypot(x-o.x,z-o.z)-o.crown;
-      if(d<6)headroom=min(headroom,o.low-2.22+1.66*ease(d/6))
+    const inner=h+.27*s+.47*v;
+    const back=1.95+4.46*k+2.18*v+.49*s;
+    let height=mix(inner,back,ease((d-17)/12));
+    let clear=min(ease((d-5.8)/3.76),ease((bank-1.28)/1.07),ease((94-d)/13),
+      ease((hypot(x+18.47,z+6.39)-5)/5.5));
+    for(const o of reserve){
+      if(abs(x-o.x)>17||abs(z-o.z)>17)continue;
+      clear=min(clear,ease((hypot(x-o.x,z-o.z)-4.5)/8.2))
     }
-    relief[i+j*129]=min(headroom,h*ease(clear))
+    if(z< -6&&z> -35)height*=1-.78*ease((4.8-abs(x-walkLine(z)))/4.3)*ease((-z-6)/6)*ease((35+z)/8);
+    if(x<-4&&x>-18)height*=1-.91*ease((4.28-abs(z-.31*x))/3.35);
+    relief[i+j*landN]=max(0,height)*clear
   }
-  // Limit the grade at the shoulders where two hills meet or roots
-  // cut into a bank. Then round off the creases without lifting flat land.
   for(const sign of [1,-1]){
-    for(let n=130;n<relief.length-130;n++){
+    for(let n=landN+1;n<relief.length-landN-1;n++){
       const i=sign>0?n:relief.length-1-n;
       if(relief[i]>0)relief[i]=min(relief[i],
-        .182+min(relief[i-sign],relief[i-sign*129]),
-        .257+min(relief[i-sign*128],relief[i-sign*130]))
+        .139+min(relief[i-sign],relief[i-sign*landN]),
+        .196+min(relief[i-sign*(landN-1)],relief[i-sign*(landN+1)]))
     }
   }
-  for(let pass=0;pass<6;pass++){
+  for(let pass=0;pass<4;pass++){
     const prev=relief.slice();
-    for(let i=130;i<prev.length-130;i++)if(prev[i]>0){
-      const mean=(prev[i-1]+prev[i+1]+prev[i-129]+prev[i+129])*.25;
+    for(let i=landN;i<prev.length-landN;i++)if(prev[i]>0){
+      const mean=(prev[i-1]+prev[i+1]+prev[i-landN]+prev[i+landN])*.25;
       relief[i]=min(prev[i]*1.18,mix(prev[i],mean,.77))
     }
   }
-  for(let j=0;j<128;j++)for(let i=0;i<128;i++){
-    const p=i+129*j;
-    if(relief[p]+relief[p+1]+relief[p+129]+relief[p+130]===0)continue;
-    slopes.push(p);
-    for(const k of [p,p+1,p+129,p+130])if(!ridgeScreen[k])ridgeScreen[k]=[0.,0.,0.]
+  liftRefugeRoot();
+  // Sample the remote land on a coarser triangle lattice. Populate its
+  // interior from those exact triangles so the soles and ray tests match.
+  for(let j=0;j<landN-1;j+=4)for(let i=0;i<landN-1;i+=4){
+    const x=abs(i+2-landC),z=abs(j+2-landC),p=i+landN*j;
+    const high=x<48&&z<48;
+    for(let v=0;v<=4;v++)for(let u=0;u<=4;u++){
+      if(high&&abs(j+v-landC)!==48&&abs(i+u-landC)!==48)continue;
+      const a=u*.25,b=v*.25;
+      relief[p+u+landN*v]=(1-max(a,b))*relief[p]+abs(a-b)*relief[p+(a>b?4:landN*4)]+min(a,b)*relief[p+4+landN*4]
+    }
   }
-  for(const bed of [plants,shrubs,rocks,bells,spires,docks,ferns,shrooms])
-    for(const o of bed)o.base=elevation(o.x,o.z)
+  for(let j=0;j<landN-1;j+=16)for(let i=0;i<landN-1;i+=16){
+    const x=(i-landC)*.5+4,z=(j-landC)*.5+4;
+    const step=max(abs(x),abs(z))<24?1:4;
+    let indices=[],vertices=[],high=0;
+    for(let v=j;v<j+16;v+=step)for(let u=i;u<i+16;u+=step){
+      const k=u+v*landN,l=k+step,m=k+step*landN,n=m+step;
+      if(!(relief[k]||relief[l]||relief[m]||relief[n]))continue;
+      indices.push(k,l,n,m);
+      for(const q of [k,l,n,m]){
+        high=max(high,relief[q]);
+        if(!ridgeScreen[q])ridgeScreen[q]=[0.,0.,0.];
+        vertices.push(q)
+      }
+    }
+    if(indices.length)slopes.push({x,z,high,indices,vertices:[...new Set(vertices)]})
+  }
+  for(const bed of [plants,shrubs,rocks,bells,spires,docks,ferns,shrooms,lace,trees,scrub])
+    for(const o of bed)o.base=elevation(o.x,o.z);
+  for(const o of trees)if(o.ceiling)for(const q of o.ceiling)q.h+=o.base;
 }
-// Use the same near-plane clipping and scan rules as the rest of the world.
-// Store only reciprocal depth. Reconstruct the two paint coordinates once
-// at the nearest surface so a hill can hide a tree, another hill, or a foot.
 function drawRelief(){
   if(!reliefDepth||reliefDepth.length!==W*H)reliefDepth=new Float32Array(W*H);
   else reliefDepth.fill(0);
-  if(abs(camX)>64||abs(camZ)>64)return;
-  for(let i=0;i<ridgeScreen.length;i++){
-    const p=ridgeScreen[i];
-    if(!p)continue;
-    const dx=(i%129-64)*.5-camX,dz=(floor(i/129)-64)*.5-camZ;
-    const dy=relief[i]-camY,d=-dx*sn-dz*cs,q=1/(d*cp-dy*sp||1e-8);
-    p[0]=W*.5+(dx*cs-dz*sn)*F*q;p[1]=cy-(d*sp+dy*cp)*F*q;p[2]=q
-  }
   reliefPass=true;
-  for(const i of slopes){
-    const a=ridgeScreen[i],b=ridgeScreen[i+1],d=ridgeScreen[i+130],e=ridgeScreen[i+129];
-    if(a[2]<0&&b[2]<0&&d[2]<0&&e[2]<0)continue;
-    tri(a,b,d,0);tri(a,d,e,0)
+  for(const chunk of slopes){
+    const x=chunk.x-camX,z=chunk.z-camZ,d=-x*sn-z*cs;
+    if(!firVisible(d,x*cs-z*sn,5.67,0,chunk.high))continue;
+    for(const i of chunk.vertices){
+      const p=ridgeScreen[i];
+      const dx=(i%landN-landC)*.5-camX,dz=(floor(i/landN)-landC)*.5-camZ;
+      const dy=relief[i]-camY,l=-dx*sn-dz*cs,q=1/(l*cp-dy*sp||1e-8);
+      p[0]=W*.5+(dx*cs-dz*sn)*F*q;p[1]=cy-(l*sp+dy*cp)*F*q;p[2]=q
+    }
+    const ids=chunk.indices;
+    for(let i=0;i<ids.length;i+=4){
+      const a=ridgeScreen[ids[i]],b=ridgeScreen[ids[i+1]],h=ridgeScreen[ids[i+2]],e=ridgeScreen[ids[i+3]];
+      if(a[2]<0&&b[2]<0&&h[2]<0&&e[2]<0)continue;
+      tri(a,b,h,0);tri(a,h,e,0)
+    }
   }
   reliefPass=false
 }
@@ -641,46 +667,62 @@ function landscape(){
     // Only the clear wash repeats on a tall screen, never a branch.
     const row=floor(389+(y-horizon)*cp*cp*652/F);
     const v=(row< -144?575+abs((-row-144)%160-80):row<0?511-row:min(511,row))*2048;
-    const blue=row<0?floor(115*ease(-row/310)):0;
+    const blue=floor(107*ease((405-row)/255)+66*ease((70-row)/300));
     for(let x=0,i=y*W;x<W;x++,i++){
-      if(depth[i]>.04545&&mesh[i]<16)continue;
+      if(depth[i]&&mesh[i]<16)continue;
       const paint=sky[v+uMap[x]];
-      distancePaint[i]=blue?lerp8(paint,0xffcb9174,blue):paint;
+      distancePaint[i]=blue?lerp8(paint,0xffce8858,blue):paint;
       if(!depth[i])pixels[i]=distancePaint[i]
     }
   }
   drawRelief();
+  const lakeVisible=abs(camX-pool.x)<84&&abs(camZ-pool.z)<80&&visible(pool,15,2,64);
+  if(lakeVisible)mirrorBanks();
   for(let y=0;y<H;y++){
     const b=(cy-y)/F,fall=sp-b*cp,ray=cp+b*sp;
     const flat=max(0,fall/camY),base=1/(flat||1e-9);
+    const lakeRow=lakeVisible&&flat>0&&base<56;
+    const ry=lakeRow?min(249,184*fall/max(.01,ray)):0,rx=lakeRow?184/(F*max(.01,ray)):0;
+    const waterWeight=lakeRow?floor(256*ease((56-base)/15)):0;
     const incX=cs/F,incZ=-sn/F;
     let dx=-ray*sn-W*.5*incX,dz=-ray*cs-W*.5*incZ;
     for(let u=0,i=y*W;u<W;u++,i++,dx+=incX,dz+=incZ){
       const q=max(flat,reliefDepth[i]);
       if(q<1/treeFar&&y<low)continue;
       const front=depth[i];
-      if(front>.04545&&front>=q-.00025&&mesh[i]<16)continue;
+      if(front&&front>=q-.00025&&mesh[i]<16)continue;
       const d=q===flat?base:1/q,x=camX+dx*d,z=camZ+dz*d;
       const footprint=d*d*60/(camY*F);
       const lod=footprint<1.6?0:footprint<4?1:2;
       const map=lod===0?ground:lod===1?middleGrass:farGrass,scale=60>>lod;
       let col=sampleGround(map,x*scale,z*scale,1023>>lod,10-lod);
       if(abs(x)<32&&abs(z)<32){
-        const light=sunWash[(512+floor(x*16))+((512+floor(z*16))<<10)];
-        col=light<0?lerp8(col,0xff3f5b22,-light):lerp8(col,0xff9be3f1,light)
+        const a=x*8+256,b=z*8+256,u=floor(a),v=floor(b),j=u+(v<<9);
+        const light=q<.062||u>=511||v>=511?sunWash[j]:
+          mix(mix(sunWash[j],sunWash[j+1],a-u),mix(sunWash[j+512],sunWash[j+513],a-u),b-v)|0;
+        col=light<0?lerp8(col,0xff475f27,-light):lerp8(col,0xff9fe2f3,light)
       }
-      if(abs(z-pool.z)<4.34&&abs(x-pool.x)<5.8){
-        col=water[(256+floor((x-pool.x)*44))+((192+floor((z-pool.z)*44))<<9)]||col
+      if(lakeRow&&abs(z-pool.z)<11.99&&abs(x-pool.x)<15.99){
+        const idx=(512+floor((x-pool.x)*32))+((384+floor((z-pool.z)*32))<<10);
+        if(water[idx]){
+          const wet=lakePaint(idx,col,256+(u-W*.5)*rx,ry);
+          col=waterWeight===256?wet:lerp8(col,wet,waterWeight)
+        }
       }
       if(abs(x)<shadeExtent&&abs(z)<shadeExtent){
         const a=1024+x*shadeScale*2,b=1024+z*shadeScale*2,u=floor(a),v=floor(b),j=u+(v<<11);
         const shade=q<.065||u>2046||v>2046?lightMap[j]:
           mix(mix(lightMap[j],lightMap[j+1],a-u),mix(lightMap[j+2048],lightMap[j+2049],a-u),b-v)|0;
-        if(shade)col=lerp8(col,0xff2e4214,shade)
+        if(shade)col=lerp8(col,0xff303611,shade)
       }
-      const fog=clip((d-8)/28)*.51;
-      if(fog)col=lerp8(col,0xffbed7da,(fog*256)|0);
-      if(y<low&&d>22)col=blend(col,distancePaint[i],ease((d-22)/(treeFar-22)));
+      if(abs(x)<90&&abs(z)<90){
+        const a=x*8+768,b=z*8+768,u=floor(a),v=floor(b),j=u+v*1536;
+        const f=q<.064?sunFlecks[j]:mix(mix(sunFlecks[j],sunFlecks[j+1],a-u),mix(sunFlecks[j+1536],sunFlecks[j+1537],a-u),b-v)|0;
+        if(f)col=f<0?lerp8(col,0xff3a2f10,-f):lerp8(col,f<104?0xff61bbbc:0xff68b0d5,f)
+      }
+      const fog=clip((d-13)/54)*.43;
+      if(fog)col=lerp8(col,0xffadb996,(fog*256)|0);
+      if(y<low&&d>56)col=blend(col,distancePaint[i],ease((d-56)/(treeFar-56)));
       if(front>=q-.00025){distancePaint[i]=col;continue}
       mesh[i]=0;pixels[i]=col;depth[i]=q-.00025
     }
@@ -792,7 +834,7 @@ function shade(x,z,w,d,opacity=.24){
   if(q<=0||q>1.7)return;
   // Test the footprint against the rendered ground in world space.
   // A screen-space oval would float off a sloping bank.
-  if(!inside&&abs(x)<28&&abs(z)<28){
+  if(!inside&&abs(x)<92&&abs(z)<92){
     const s=F*q*max(w,d)*1.6;
     for(let j=max(0,floor(a[1]-s));j<=min(H-1,a[1]+s);j++){
       const b=(cy-j)/F,ray=cp+b*sp;
@@ -890,8 +932,8 @@ function inkEdges(bake=false,forest=false){
         col=lerp8(col,n>0?0xffc9e6db:0xff162207,(a*(id===12?.61:1.55))|0)
       }
       // Let the first and second rows read separately in the forest.
-      const f=forest?clip((d-5.8)/24)*(needle?98:117)/256:clip((d-5.8)/14)*.54;
-      if(f)col=lerp8(col,0xffc2cbbc,(256*f)|0);
+      const f=forest?clip((d-9)/68)*(needle?146:139)/256:clip((d-9)/30)*.36;
+      if(f)col=lerp8(col,forest?0xffccaf94:0xffacb9a2,(256*f)|0);
       if(faded)col=lerp8(col,distancePaint[i],Math.round(((id-16)>>1)*256/120));
       else if(!forest&&d>22){
         const wash=clip((d-22)/(propFar-22));
@@ -955,9 +997,12 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
     if(a[2]>0&&a[2]<=8||b[2]>0&&b[2]<=8||d[2]>0&&d[2]<=8)clipped(a,b,d,(u,v,w)=>woodFace(u,v,w,k,fog,surface,offset));
     return
   }
-  if(a[1]>b[1])[a,b]=[b,a];
-  if(b[1]>d[1])[b,d]=[d,b];
-  if(a[1]>b[1])[a,b]=[b,a];
+  // Most of the outer whorls never reach a scanline.
+  if(a[1]<0&&b[1]<0&&d[1]<0||a[1]>=H&&b[1]>=H&&d[1]>=H)return;
+  let aux;
+  if(a[1]>b[1]){aux=a;a=b;b=aux}
+  if(b[1]>d[1]){aux=b;b=d;d=aux}
+  if(a[1]>b[1]){aux=a;a=b;b=aux}
   const top=max(0,ceil(a[1])),bot=min(H,ceil(d[1]));
   if(top>=bot||min(a[0],b[0],d[0])>=W||max(a[0],b[0],d[0])<0)return;
   const dh=1/(d[1]-a[1]);
@@ -1000,7 +1045,8 @@ function woodFace(a,b,d,k,fog,surface,offset=0){
       let col=lerp8(pigment,glaze,opacity);
       // Spruce bark enters the green shade of the lowest whorl. Use the
       // vertical bark coordinate so the wash also follows clipped faces.
-      if(offset<0&&V<376)col=lerp8(col,0xff192a0c,(206*ease((376-V)/143))|0);
+      if(offset===-1&&V<376)col=lerp8(col,0xff192a0c,(206*ease((376-V)/143))|0);
+      if(offset===-2&&V<332)col=lerp8(col,0xff223119,(245*ease((332-V)/112))|0);
       if(glazeBark){
         // Resolve just the nearest surface of each stem. Do not accumulate
         // opacity at the joins between roots and trunk or on its back faces.
